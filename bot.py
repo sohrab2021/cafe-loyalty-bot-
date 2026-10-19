@@ -1,0 +1,616 @@
+import socket
+
+_original_getaddrinfo = socket.getaddrinfo
+
+def _ipv4_first_getaddrinfo(*args, **kwargs):
+    results = _original_getaddrinfo(*args, **kwargs)
+    ipv4 = [r for r in results if r[0] == socket.AF_INET]
+    return ipv4 + [r for r in results if r[0] != socket.AF_INET]
+
+socket.getaddrinfo = _ipv4_first_getaddrinfo
+
+import os
+import sqlite3
+import asyncio
+from telegram.error import TelegramError
+from ai_assistant import ai_chat
+from telegram.ext import MessageHandler, filters
+import logging
+from datetime import datetime, timezone
+
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import (
+    Application, CommandHandler, CallbackQueryHandler,
+    ContextTypes
+)
+
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+ADMIN_ID_RAW = os.getenv("ADMIN_ID", "").strip()
+ADMIN_ID = int(ADMIN_ID_RAW) if ADMIN_ID_RAW.isdigit() else None
+DB_PATH = os.getenv("DB_PATH", "cafe_club.sqlite3")
+
+logging.basicConfig(
+    format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
+    level=logging.INFO,
+)
+logging.getLogger("httpx").setLevel(logging.WARNING)
+log = logging.getLogger("cafe-club")
+
+REWARDS = {
+    "1": {"name": "سس ویژه رایگان", "points": 100},
+    "2": {"name": "سیب‌زمینی کوچک", "points": 500},
+    "3": {"name": "نوشیدنی منتخب", "points": 800},
+}
+
+def db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+def init_db():
+    with db() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS members (
+                user_id INTEGER PRIMARY KEY,
+                first_name TEXT NOT NULL DEFAULT '',
+                username TEXT NOT NULL DEFAULT '',
+                joined_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS transactions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                points INTEGER NOT NULL,
+                note TEXT NOT NULL DEFAULT '',
+                created_at TEXT NOT NULL,
+                admin_id INTEGER NOT NULL
+            )
+        """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS redemptions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                reward_id TEXT NOT NULL,
+                reward_name TEXT NOT NULL,
+                points INTEGER NOT NULL,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL
+            )
+        """)
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+def get_balance(user_id):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT COALESCE(SUM(points), 0) AS balance FROM transactions WHERE user_id=?",
+            (user_id,),
+        ).fetchone()
+        return int(row["balance"])
+
+def is_admin(user_id):
+    return ADMIN_ID is not None and user_id == ADMIN_ID
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    with db() as conn:
+        conn.execute("""
+            INSERT INTO members(user_id, first_name, username, joined_at)
+            VALUES (?, ?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                first_name=excluded.first_name,
+                username=excluded.username
+        """, (user.id, user.first_name or "", user.username or "", now()))
+    keyboard = [
+        [InlineKeyboardButton("⭐ امتیاز من", callback_data="points"),
+         InlineKeyboardButton("🎁 جوایز", callback_data="rewards")],
+        [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
+         InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
+    ]
+    await update.message.reply_text(
+        f"سلام {user.first_name or 'رفیق'}! 🍔☕\n"
+        "به باشگاه مشتریان کافه خوش اومدی.\n\n"
+        "از منو استفاده کن تا امتیاز و جایزه‌هات رو ببینی.\n"
+        "عضویت در این نسخه رایگانه.",
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+
+async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.effective_message.reply_text(
+        f"شناسه عددی تلگرام شما: {update.effective_user.id}\n"
+        "برای امنیت، این شناسه عمومی مثل رمز عبور نیست؛ اما فقط در اختیار مدیر مورد اعتماد قرار بده."
+    )
+
+async def points(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    await update.effective_message.reply_text(f"⭐ امتیاز فعلی شما: {get_balance(uid)}")
+
+async def rewards(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    balance = get_balance(uid)
+    rows = ["🎁 جوایز باشگاه", f"امتیاز شما: {balance}", ""]
+    keyboard = []
+    for rid, reward in REWARDS.items():
+        rows.append(f"{rid}. {reward['name']} — {reward['points']} امتیاز")
+        keyboard.append([InlineKeyboardButton(
+            f"درخواست {reward['name']}", callback_data=f"redeem:{rid}"
+        )])
+    rows += ["", "درخواست جایزه برای مدیر ارسال می‌شود؛ تحویل جایزه پس از تأیید مدیر است."]
+    await update.effective_message.reply_text(
+        "\n".join(rows), reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+async def history(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    uid = update.effective_user.id
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT points, note, created_at FROM transactions WHERE user_id=? ORDER BY id DESC LIMIT 10",
+            (uid,),
+        ).fetchall()
+    if not rows:
+        await update.effective_message.reply_text("هنوز تراکنش امتیازی ثبت نشده. بعد از خرید، از صندوق‌دار بخواه امتیازت رو ثبت کنه.")
+        return
+    lines = ["📜 آخرین تراکنش‌های امتیاز:"]
+    for row in rows:
+        sign = "+" if row["points"] > 0 else ""
+        lines.append(f"{sign}{row['points']} امتیاز — {row['note'] or 'بدون توضیح'}")
+    await update.effective_message.reply_text("\n".join(lines))
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    text = (
+        "راهنمای باشگاه 🍔\n"
+        "/start — منوی اصلی و عضویت\n"
+        "/points — مشاهده امتیاز\n"
+        "/rewards — جوایز و درخواست جایزه\n"
+        "/history — سابقه امتیاز\n"
+        "/myid — شناسه تلگرام\n\n"
+        "ثبت امتیاز خرید در این نسخه توسط مدیر انجام می‌شود."
+    )
+    if is_admin(update.effective_user.id):
+        text += (
+            "\n\nفرمان‌های مدیر:\n"
+            "/addpoints USER_ID POINTS توضیح\n"
+            "/members\n"
+            "/pending\n"
+            "/approve REDEMPTION_ID\n"
+            "/reject REDEMPTION_ID"
+        )
+    await update.effective_message.reply_text(text)
+
+async def addpoints(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
+        return
+    if len(context.args) < 2:
+        await update.effective_message.reply_text("روش استفاده:\n/addpoints USER_ID POINTS توضیح\nمثال:\n/addpoints 123456789 50 خرید شماره 102")
+        return
+    try:
+        target = int(context.args[0])
+        amount = int(context.args[1])
+        note = " ".join(context.args[2:]) or "ثبت امتیاز توسط مدیر"
+        if amount == 0:
+            raise ValueError()
+    except ValueError:
+        await update.effective_message.reply_text("شناسه و امتیاز باید عدد باشند و امتیاز نباید صفر باشد.")
+        return
+    with db() as conn:
+        exists = conn.execute("SELECT user_id FROM members WHERE user_id=?", (target,)).fetchone()
+        if not exists:
+            await update.effective_message.reply_text("این مشتری هنوز ربات را باز نکرده و عضو نشده است. از او بخواه ابتدا /start را بزند.")
+            return
+        conn.execute(
+            "INSERT INTO transactions(user_id, points, note, created_at, admin_id) VALUES (?, ?, ?, ?, ?)",
+            (target, amount, note, now(), update.effective_user.id),
+        )
+    await update.effective_message.reply_text(f"ثبت شد: {amount:+d} امتیاز برای شناسه {target}.")
+    try:
+        await context.bot.send_message(
+            chat_id=target,
+            text=f"🎉 امتیاز باشگاهت به‌روزرسانی شد.\nتغییر امتیاز: {amount:+d}\nتوضیح: {note}\nموجودی فعلی: {get_balance(target)}"
+        )
+    except Exception:
+        log.info("Could not notify user %s", target)
+
+async def members(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text(
+            "این فرمان فقط برای مدیر باشگاه فعال است."
+        )
+        return
+
+    with db() as conn:
+        total = conn.execute(
+            "SELECT COUNT(*) FROM members"
+        ).fetchone()[0]
+
+        rows = conn.execute("""
+            SELECT
+                m.user_id,
+                m.first_name,
+                m.username,
+                m.joined_at,
+                COALESCE((
+                    SELECT SUM(t.points)
+                    FROM transactions t
+                    WHERE t.user_id = m.user_id
+                ), 0) AS balance,
+                (
+                    SELECT COUNT(*)
+                    FROM transactions t
+                    WHERE t.user_id = m.user_id
+                ) AS transaction_count,
+                (
+                    SELECT COUNT(*)
+                    FROM redemptions r
+                    WHERE r.user_id = m.user_id AND r.status = 'pending'
+                ) AS pending,
+                (
+                    SELECT COUNT(*)
+                    FROM redemptions r
+                    WHERE r.user_id = m.user_id AND r.status = 'approved'
+                ) AS approved,
+                (
+                    SELECT COUNT(*)
+                    FROM redemptions r
+                    WHERE r.user_id = m.user_id AND r.status = 'rejected'
+                ) AS rejected
+            FROM members m
+            ORDER BY m.joined_at DESC
+        """).fetchall()
+
+    messages = [f"👥 گزارش کامل باشگاه | تعداد اعضا: {total}"]
+
+    for i, row in enumerate(rows, 1):
+        username = "@" + row["username"] if row["username"] else "ندارد"
+        messages.append(
+            f"\n👤 عضو {i}: {row['first_name'] or 'بدون نام'}\n"
+            f"🆔 شناسه تلگرام: {row['user_id']}\n"
+            f"🔹 نام کاربری: {username}\n"
+            f"📅 تاریخ عضویت: {row['joined_at'] or 'نامشخص'}\n"
+            f"⭐ امتیاز فعلی: {row['balance']}\n"
+            f"📜 تعداد تراکنش‌ها: {row['transaction_count']}\n"
+            f"🎁 درخواست جایزه: در انتظار {row['pending']} | "
+            f"تأییدشده {row['approved']} | ردشده {row['rejected']}\n"
+            "────────────"
+        )
+
+    if not rows:
+        messages.append("هنوز عضوی ثبت نشده است.")
+
+    chunk = ""
+    for item in messages:
+        if len(chunk) + len(item) + 1 > 3500 and chunk:
+            await update.effective_message.reply_text(chunk)
+            chunk = ""
+        chunk += item + "\n"
+
+    if chunk.strip():
+        await update.effective_message.reply_text(chunk.strip())
+
+
+async def redeem_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    uid = query.from_user.id
+    data = query.data
+    if data == "points":
+        await query.message.reply_text(f"⭐ امتیاز فعلی شما: {get_balance(uid)}")
+        return
+    if data == "rewards":
+        lines = ["🎁 جوایز باشگاه:"]
+        for rid, reward in REWARDS.items():
+            lines.append(f"{rid}. {reward['name']} — {reward['points']} امتیاز")
+        await query.message.reply_text("\n".join(lines))
+        return
+    if data == "history":
+        with db() as conn:
+            rows = conn.execute("SELECT points, note FROM transactions WHERE user_id=? ORDER BY id DESC LIMIT 10", (uid,)).fetchall()
+        if not rows:
+            await query.message.reply_text("هنوز سابقه‌ای ثبت نشده.")
+        else:
+            await query.message.reply_text("📜 سابقه امتیاز:\n" + "\n".join(f"{r['points']:+d} — {r['note']}" for r in rows))
+        return
+    if data == "myid":
+        await query.message.reply_text(f"شناسه عددی شما: {uid}")
+        return
+    if data.startswith("redeem:"):
+        rid = data.split(":", 1)[1]
+        reward = REWARDS.get(rid)
+        if not reward:
+            await query.message.reply_text("این جایزه پیدا نشد.")
+            return
+        with db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            balance_row = conn.execute(
+                "SELECT COALESCE(SUM(points), 0) AS balance "
+                "FROM transactions WHERE user_id=?",
+                (uid,),
+            ).fetchone()
+            balance = int(balance_row["balance"])
+
+            reserved_row = conn.execute(
+                "SELECT COALESCE(SUM(points), 0) AS reserved "
+                "FROM redemptions WHERE user_id=? AND status='pending'",
+                (uid,),
+            ).fetchone()
+            reserved = int(reserved_row["reserved"])
+            available = balance - reserved
+
+            if available < reward["points"]:
+                await query.message.reply_text(
+                    f"برای این جایزه {reward['points']} امتیاز لازم است. "
+                    f"موجودی کل: {balance}؛ امتیاز رزروشده: {reserved}؛ "
+                    f"قابل استفاده: {max(0, available)}."
+                )
+                return
+
+            cur = conn.execute(
+                "INSERT INTO redemptions(user_id, reward_id, reward_name, points, status, created_at) VALUES (?, ?, ?, ?, 'pending', ?)",
+                (uid, rid, reward["name"], reward["points"], now()),
+            )
+            redemption_id = cur.lastrowid
+        await query.message.reply_text(
+            f"درخواست جایزه ثبت شد 🎁\nشماره درخواست: {redemption_id}\n"
+            "پس از بررسی صندوق‌دار، نتیجه بهت اعلام می‌شه. تا تأیید مدیر، امتیاز کسر نمی‌شه."
+        )
+        if ADMIN_ID:
+            try:
+                member = query.from_user
+                await context.bot.send_message(
+                    chat_id=ADMIN_ID,
+                    text=f"🔔 درخواست جایزه جدید\nدرخواست: {redemption_id}\nمشتری: {member.full_name}\nشناسه: {uid}\nجایزه: {reward['name']}\nامتیاز: {reward['points']}\nبرای تأیید: /approve {redemption_id}\nبرای رد: /reject {redemption_id}"
+                )
+            except Exception:
+                log.exception("Could not notify admin")
+        return
+
+async def pending(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
+        return
+    with db() as conn:
+        rows = conn.execute("SELECT id, user_id, reward_name, points FROM redemptions WHERE status='pending' ORDER BY id").fetchall()
+    if not rows:
+        await update.effective_message.reply_text("درخواست جایزه در انتظار بررسی وجود ندارد.")
+        return
+    lines = ["درخواست‌های در انتظار:"]
+    for r in rows:
+        lines.append(f"#{r['id']} | مشتری {r['user_id']} | {r['reward_name']} | {r['points']} امتیاز")
+    await update.effective_message.reply_text("\n".join(lines))
+
+async def decide_redemption(update: Update, context: ContextTypes.DEFAULT_TYPE, approve: bool):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
+        return
+
+    if len(context.args) != 1 or not context.args[0].isdigit():
+        await update.effective_message.reply_text("مثال: /approve 12")
+        return
+
+    rid = int(context.args[0])
+    insufficient = False
+
+    with db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT * FROM redemptions WHERE id=?", (rid,)
+        ).fetchone()
+
+        if not row or row["status"] != "pending":
+            await update.effective_message.reply_text(
+                "درخواست پیدا نشد یا قبلاً بررسی شده است."
+            )
+            return
+
+        if approve:
+            balance_row = conn.execute(
+                "SELECT COALESCE(SUM(points), 0) AS balance "
+                "FROM transactions WHERE user_id=?",
+                (row["user_id"],),
+            ).fetchone()
+            balance = int(balance_row["balance"])
+            reserved_row = conn.execute(
+                "SELECT COALESCE(SUM(points), 0) AS reserved "
+                "FROM redemptions WHERE user_id=? "
+                "AND status='pending' AND id<>?",
+                (row["user_id"], rid),
+            ).fetchone()
+            reserved = int(reserved_row["reserved"])
+            available = balance - reserved
+
+            if available < row["points"]:
+                conn.execute(
+                    "UPDATE redemptions SET status='rejected' WHERE id=?",
+                    (rid,),
+                )
+                insufficient = True
+            else:
+                conn.execute(
+                    "INSERT INTO transactions"
+                    "(user_id, points, note, created_at, admin_id) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    (
+                        row["user_id"],
+                        -row["points"],
+                        f"مصرف جایزه: {row['reward_name']} (درخواست {rid})",
+                        now(),
+                        update.effective_user.id,
+                    ),
+                )
+                conn.execute(
+                    "UPDATE redemptions SET status='approved' "
+                    "WHERE id=? AND status='pending'",
+                    (rid,),
+                )
+        else:
+            conn.execute(
+                "UPDATE redemptions SET status='rejected' "
+                "WHERE id=? AND status='pending'",
+                (rid,),
+            )
+
+    if insufficient:
+        await update.effective_message.reply_text(
+            "امتیاز مشتری برای این جایزه کافی نیست؛ درخواست رد شد."
+        )
+        try:
+            await context.bot.send_message(
+                chat_id=row["user_id"],
+                text=(
+                    f"درخواست جایزه #{rid} به دلیل کافی نبودن امتیاز رد شد. "
+                    "امتیازی کسر نشده است."
+                ),
+            )
+        except Exception:
+            log.info("Could not notify redemption user")
+        return
+
+    status_text = "تأیید شد" if approve else "رد شد"
+    await update.effective_message.reply_text(
+        f"درخواست #{rid} {status_text}."
+    )
+
+    try:
+        msg = (
+            f"🎁 درخواست جایزه‌ات {status_text}.\n"
+            f"جایزه: {row['reward_name']}\n"
+            + (
+                f"امتیاز باقی‌مانده: {get_balance(row['user_id'])}"
+                if approve else "امتیازی کسر نشده است."
+            )
+        )
+        await context.bot.send_message(
+            chat_id=row["user_id"], text=msg
+        )
+    except Exception:
+        log.info("Could not notify redemption user")
+
+async def approve(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await decide_redemption(update, context, True)
+
+async def reject(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await decide_redemption(update, context, False)
+
+
+
+async def broadcast_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
+        return
+    context.user_data["broadcast_waiting"] = True
+    context.user_data.pop("broadcast_message_id", None)
+    await update.effective_message.reply_text(
+        "📣 پیام تبلیغاتی را در همین گفت‌وگو بفرست؛ متن یا عکس همراه کپشن.\n"
+        "بعد از دریافت پیام، برای ارسال به اعضا باید /confirmbroadcast را بزنی.\n"
+        "برای انصراف: /cancelbroadcast"
+    )
+
+
+async def broadcast_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
+        return
+    context.user_data.pop("broadcast_waiting", None)
+    context.user_data.pop("broadcast_message_id", None)
+    await update.effective_message.reply_text("ارسال تبلیغ لغو شد.")
+
+
+async def broadcast_capture(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return
+    if not context.user_data.get("broadcast_waiting"):
+        return
+    msg = update.effective_message
+    if not msg or not (msg.text or msg.photo or msg.video or msg.document):
+        await msg.reply_text("لطفاً متن، عکس، ویدئو یا فایل تبلیغاتی بفرست.")
+        return
+    context.user_data["broadcast_message_id"] = msg.message_id
+    context.user_data["broadcast_chat_id"] = msg.chat_id
+    context.user_data["broadcast_waiting"] = False
+    with db() as conn:
+        count = conn.execute("SELECT COUNT(*) AS n FROM members").fetchone()["n"]
+    await msg.reply_text(
+        f"پیش‌نویس تبلیغ ثبت شد. تعداد اعضای ثبت‌شده: {count}\n"
+        "برای ارسال به همه اعضا، /confirmbroadcast را بزن.\n"
+        "برای انصراف، /cancelbroadcast را بزن."
+    )
+
+
+async def broadcast_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
+        return
+    message_id = context.user_data.get("broadcast_message_id")
+    source_chat = context.user_data.get("broadcast_chat_id")
+    if not message_id or not source_chat:
+        await update.effective_message.reply_text("پیش‌نویسی وجود ندارد. ابتدا /broadcast را بزن.")
+        return
+
+    with db() as conn:
+        rows = conn.execute("SELECT user_id FROM members").fetchall()
+    await update.effective_message.reply_text(
+        f"ارسال شروع شد؛ {len(rows)} عضو بررسی می‌شوند. لطفاً منتظر گزارش نهایی بمان."
+    )
+    sent = failed = 0
+    for row in rows:
+        uid = int(row["user_id"])
+        try:
+            await context.bot.copy_message(
+                chat_id=uid,
+                from_chat_id=source_chat,
+                message_id=message_id,
+            )
+            sent += 1
+            await asyncio.sleep(0.05)
+        except TelegramError as exc:
+            failed += 1
+            log.info("Broadcast failed for user %s: %s", uid, type(exc).__name__)
+            await asyncio.sleep(0.1)
+
+    context.user_data.pop("broadcast_message_id", None)
+    context.user_data.pop("broadcast_chat_id", None)
+    context.user_data.pop("broadcast_waiting", None)
+    await update.effective_message.reply_text(
+        f"✅ ارسال تبلیغ تمام شد.\nموفق: {sent}\nناموفق: {failed}"
+    )
+
+
+async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
+    log.error(
+        "Unhandled bot error",
+        exc_info=(type(context.error), context.error, context.error.__traceback__)
+        if context.error else None,
+    )
+
+
+def main():
+    if not BOT_TOKEN:
+        raise SystemExit("خطا: مقدار BOT_TOKEN را در متغیرهای محیطی تنظیم کن.")
+    init_db()
+    app = Application.builder().token(BOT_TOKEN).build()
+    app.bot_data["ai_rewards"] = REWARDS
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, ai_chat), group=-1)
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CommandHandler("points", points))
+    app.add_handler(CommandHandler("rewards", rewards))
+    app.add_handler(CommandHandler("history", history))
+    app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CommandHandler("addpoints", addpoints))
+    app.add_handler(CommandHandler("members", members))
+    app.add_handler(CommandHandler("pending", pending))
+    app.add_handler(CommandHandler("approve", approve))
+    app.add_handler(CommandHandler("reject", reject))
+    app.add_handler(CommandHandler("broadcast", broadcast_start))
+    app.add_handler(CommandHandler("confirmbroadcast", broadcast_confirm))
+    app.add_handler(CommandHandler("cancelbroadcast", broadcast_cancel))
+    app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, broadcast_capture))
+    app.add_handler(CallbackQueryHandler(redeem_callback))
+    app.add_error_handler(error_handler)
+    log.info("Cafe loyalty bot is starting...")
+    app.run_polling(drop_pending_updates=True)
+
+if __name__ == "__main__":
+    main()
