@@ -14,7 +14,6 @@ import os
 import sqlite3
 import asyncio
 from telegram.error import TelegramError
-from ai_assistant import ai_chat
 from telegram.ext import MessageHandler, filters
 import logging
 from datetime import datetime, timezone
@@ -791,7 +790,6 @@ def main():
     init_db()
     app = Application.builder().token(BOT_TOKEN).build()
     app.bot_data["ai_rewards"] = REWARDS
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, ai_chat), group=-1)
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("myid", myid))
     app.add_handler(CommandHandler("points", points))
