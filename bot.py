@@ -412,8 +412,11 @@ async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
     title = f"{name} ({size_text})" if size_text else name
     await query.message.reply_text(
         f"✅ انتخاب شما: {title}\nقیمت: {price}\n\n"
-        "این فقط نمایش انتخاب و قیمت است؛ هنوز سفارشی ثبت نشده است.",
+        "برای ثبت سفارش، دکمه «🛒 سفارش و خرید» را بزن.",
         reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton(
+                "🛒 سفارش و خرید", callback_data="order:call"
+            )],
             [InlineKeyboardButton(
                 "🔙 بازگشت به دسته",
                 callback_data=f"menu:{category}"
@@ -422,6 +425,18 @@ async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 "🏠 منوی اصلی", callback_data="menu:home"
             )],
         ]),
+    )
+
+
+async def order_call_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    await query.message.reply_text(
+        "🛒 ثبت سفارش کافه King\n\n"
+        "برای سفارش محصول انتخاب‌شده با کافه تماس بگیرید:\n"
+        "📞 09105750633 — سهرابی\n\n"
+        "هنگام تماس، نام محصول و اندازه انتخابی را اعلام کنید.\n"
+        "سفارش هنوز به‌صورت خودکار ثبت نشده است."
     )
 
 
@@ -795,6 +810,7 @@ def main():
     app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
     app.add_handler(CallbackQueryHandler(invite_callback, pattern=r"^invite$"))
+    app.add_handler(CallbackQueryHandler(order_call_callback, pattern=r"^order:call$"))
     app.add_handler(CallbackQueryHandler(redeem_callback))
     app.add_error_handler(error_handler)
     log.info("Cafe loyalty bot is starting...")
