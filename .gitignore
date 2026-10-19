@@ -11,3 +11,9 @@ __pycache__/
 *.py[cod]
 backups/
 test_members/
+
+# Local code backups
+*.backup
+*.backup_*
+*.before_transfer
+bot.py.backup*
