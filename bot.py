@@ -104,16 +104,25 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 username=excluded.username
         """, (user.id, user.first_name or "", user.username or "", now()))
     keyboard = [
+        [InlineKeyboardButton("🍔 غذا و ساندویچ", callback_data="menu:food"),
+         InlineKeyboardButton("🍕 پیتزا", callback_data="menu:pizza")],
+        [InlineKeyboardButton("☕ قهوه و گرم", callback_data="menu:hot"),
+         InlineKeyboardButton("🥤 نوشیدنی خنک", callback_data="menu:cold")],
         [InlineKeyboardButton("⭐ امتیاز من", callback_data="points"),
          InlineKeyboardButton("🎁 جوایز", callback_data="rewards")],
         [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
          InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
     ]
     await update.message.reply_text(
-        f"سلام {user.first_name or 'رفیق'}! 🍔☕\n"
-        "به باشگاه مشتریان کافه خوش اومدی.\n\n"
-        "از منو استفاده کن تا امتیاز و جایزه‌هات رو ببینی.\n"
-        "عضویت در این نسخه رایگانه.",
+        f"👑 کافه King\n"
+        f"سلام {user.first_name or 'رفیق'}! خوش اومدی 🌟\n\n"
+        "🍔 غذاهای خوشمزه و نوشیدنی‌های متنوع\n"
+        "━━━━━━━━━━━━━━\n"
+        "📞 تماس: 09105750633 — سهرابی\n"
+        "📍 آدرس: آبدانان، نبش چهارراه پانزده خرداد شمالی\n"
+        "━━━━━━━━━━━━━━\n"
+        "🎁 از منوی زیر محصولات، امتیازها و جوایزت رو ببین.\n"
+        "✨ عضویت در باشگاه مشتریان رایگانه.",
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
 
@@ -288,6 +297,112 @@ async def members(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if chunk.strip():
         await update.effective_message.reply_text(chunk.strip())
+
+
+async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    data = query.data
+
+    if data == "menu:home":
+        keyboard = [
+            [InlineKeyboardButton("🍔 غذا و ساندویچ", callback_data="menu:food"),
+             InlineKeyboardButton("🍕 پیتزا", callback_data="menu:pizza")],
+            [InlineKeyboardButton("☕ قهوه و گرم", callback_data="menu:hot"),
+             InlineKeyboardButton("🥤 نوشیدنی خنک", callback_data="menu:cold")],
+            [InlineKeyboardButton("⭐ امتیاز من", callback_data="points"),
+             InlineKeyboardButton("🎁 جوایز", callback_data="rewards")],
+            [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
+             InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
+        ]
+        await query.message.reply_text(
+            f"👑 {CAFE_NAME}\n\nیک دسته را انتخاب کن:",
+            reply_markup=InlineKeyboardMarkup(keyboard),
+        )
+        return
+
+    category = data.removeprefix("menu:")
+    section = CAFE_MENU.get(category)
+    if not section:
+        await query.message.reply_text("این بخش منو پیدا نشد.")
+        return
+
+    lines = [section["title"], "━━━━━━━━━━━━━━"]
+    keyboard = []
+
+    for index, item in enumerate(section["items"]):
+        if category == "pizza":
+            name, single_price, double_price = item
+            lines.append(f"🍕 {name}\nیک‌نفره: {single_price} | دونفره: {double_price}")
+            keyboard.append([
+                InlineKeyboardButton(
+                    f"{name} یک‌نفره {single_price}",
+                    callback_data=f"menu:pick:pizza:{index}:single"
+                ),
+                InlineKeyboardButton(
+                    f"دونفره {double_price}",
+                    callback_data=f"menu:pick:pizza:{index}:double"
+                ),
+            ])
+        else:
+            name, price = item
+            lines.append(f"▪️ {name} — {price}")
+            keyboard.append([
+                InlineKeyboardButton(
+                    f"{name} · {price}",
+                    callback_data=f"menu:pick:{category}:{index}"
+                )
+            ])
+
+    keyboard.append([
+        InlineKeyboardButton("🔙 منوی اصلی", callback_data="menu:home")
+    ])
+    await query.message.reply_text(
+        "\n".join(lines),
+        reply_markup=InlineKeyboardMarkup(keyboard),
+    )
+
+
+async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    parts = query.data.split(":")
+
+    try:
+        category = parts[2]
+        index = int(parts[3])
+        item = CAFE_MENU[category]["items"][index]
+    except (IndexError, KeyError, ValueError):
+        await query.message.reply_text("محصول پیدا نشد؛ دوباره از منو انتخاب کن.")
+        return
+
+    if category == "pizza":
+        size = parts[4] if len(parts) > 4 else ""
+        if size == "single":
+            name, price, size_text = item[0], item[1], "یک‌نفره"
+        elif size == "double":
+            name, price, size_text = item[0], item[2], "دونفره"
+        else:
+            await query.message.reply_text("اندازه پیتزا مشخص نیست.")
+            return
+    else:
+        name, price = item
+        size_text = ""
+
+    title = f"{name} ({size_text})" if size_text else name
+    await query.message.reply_text(
+        f"✅ انتخاب شما: {title}\nقیمت: {price}\n\n"
+        "این فقط نمایش انتخاب و قیمت است؛ هنوز سفارشی ثبت نشده است.",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton(
+                "🔙 بازگشت به دسته",
+                callback_data=f"menu:{category}"
+            )],
+            [InlineKeyboardButton(
+                "🏠 منوی اصلی", callback_data="menu:home"
+            )],
+        ]),
+    )
 
 
 async def redeem_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -585,6 +700,56 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+# ===== منوی کافه King =====
+CAFE_NAME = "کافه 👑 King"
+
+CAFE_MENU = {
+    "food": {
+        "title": "🍔 غذا و ساندویچ",
+        "items": [
+            ("فلافل", 70),
+            ("هات‌داگ", 160),
+            ("همبرگر", 160),
+            ("برگر زغالی", 270),
+            ("سیب‌زمینی", 250),
+            ("سیب‌زمینی ویژه", 400),
+            ("ساندویچ سرد", 160),
+        ],
+    },
+    "pizza": {
+        "title": "🍕 پیتزا",
+        "items": [
+            ("گوشت و قارچ", 390, 700),
+            ("مرغ و قارچ", 340, 620),
+            ("پپرونی", 320, 490),
+            ("مخلوط", 290, 450),
+            ("فیله مرغ کبابی", 270, 600),
+            ("ژامبون تنوری", 250, 550),
+        ],
+    },
+    "hot": {
+        "title": "☕ قهوه و نوشیدنی گرم",
+        "items": [
+            ("قهوه تک", 100),
+            ("قهوه دوبل", 120),
+            ("چایی", 30),
+            ("هات چاکلت", 140),
+            ("لته", 140),
+            ("آمریکانو تک", 120),
+            ("آمریکانو دوبل", 140),
+        ],
+    },
+    "cold": {
+        "title": "🥤 نوشیدنی خنک",
+        "items": [
+            ("موهیتو", 140),
+            ("لیموناد", 140),
+        ],
+    },
+}
+# ===== پایان اطلاعات منو =====
+
+
 def main():
     if not BOT_TOKEN:
         raise SystemExit("خطا: مقدار BOT_TOKEN را در متغیرهای محیطی تنظیم کن.")
@@ -607,6 +772,8 @@ def main():
     app.add_handler(CommandHandler("confirmbroadcast", broadcast_confirm))
     app.add_handler(CommandHandler("cancelbroadcast", broadcast_cancel))
     app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, broadcast_capture))
+    app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
+    app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
     app.add_handler(CallbackQueryHandler(redeem_callback))
     app.add_error_handler(error_handler)
     log.info("Cafe loyalty bot is starting...")
@@ -614,3 +781,6 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+
+
