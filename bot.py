@@ -10,9 +10,7 @@ def _ipv4_first_getaddrinfo(*args, **kwargs):
 socket.getaddrinfo = _ipv4_first_getaddrinfo
 
 import os
-import threading
 import sqlite3
-from transfer_server import start_transfer_server
 import asyncio
 from telegram.error import TelegramError
 from ai_assistant import ai_chat
@@ -588,22 +586,8 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
 
 
 def main():
-    if os.getenv("TRANSFER_SECRET"):
-        threading.Thread(target=start_transfer_server, daemon=True).start()
     if not BOT_TOKEN:
         raise SystemExit("خطا: مقدار BOT_TOKEN را در متغیرهای محیطی تنظیم کن.")
-    pending_db = "/data/cafe_club_upload.pending"
-    if os.path.isfile(pending_db):
-        check_conn = sqlite3.connect("file:" + pending_db + "?mode=ro", uri=True)
-        try:
-            integrity = check_conn.execute("PRAGMA integrity_check").fetchone()[0]
-            tables = {r[0] for r in check_conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if integrity != "ok" or not {"members", "redemptions", "transactions"}.issubset(tables):
-                raise SystemExit("خطا: دیتابیس دریافتی معتبر نیست؛ دیتابیس فعلی حفظ شد.")
-        finally:
-            check_conn.close()
-        os.replace(pending_db, DB_PATH)
-        log.info("Validated database backup activated.")
     init_db()
     app = Application.builder().token(BOT_TOKEN).build()
     app.bot_data["ai_rewards"] = REWARDS
