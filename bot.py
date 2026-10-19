@@ -114,6 +114,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
          InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
         [InlineKeyboardButton("📲 دعوت دوستان", callback_data="invite")],
     ]
+    if is_admin(user.id):
+        keyboard.append([
+            InlineKeyboardButton("📣 ارسال همگانی", callback_data="broadcast:start")
+        ])
     await update.message.reply_text(
         f"👑 کافه King\n"
         f"سلام {user.first_name or 'رفیق'}! خوش اومدی 🌟\n\n"
@@ -334,6 +338,10 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
             [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
              InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
         ]
+        if is_admin(query.from_user.id):
+            keyboard.append([
+                InlineKeyboardButton("📣 ارسال همگانی", callback_data="broadcast:start")
+            ])
         await query.message.reply_text(
             f"👑 {CAFE_NAME}\n\nیک دسته را انتخاب کن:",
             reply_markup=InlineKeyboardMarkup(keyboard),
@@ -651,9 +659,9 @@ async def broadcast_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["broadcast_waiting"] = True
     context.user_data.pop("broadcast_message_id", None)
     await update.effective_message.reply_text(
-        "📣 پیام تبلیغاتی را در همین گفت‌وگو بفرست؛ متن یا عکس همراه کپشن.\n"
-        "بعد از دریافت پیام، برای ارسال به اعضا باید /confirmbroadcast را بزنی.\n"
-        "برای انصراف: /cancelbroadcast"
+        "📣 پیام تبلیغاتی را همین‌جا بفرست؛ متن، عکس، فیلم یا فایل.\n"
+        "پس از دریافت پیام، پیش‌نمایش و دکمه‌های تأیید و انصراف نمایش داده می‌شود.\n"
+        "برای لغو پیش از ارسال، /cancelbroadcast را بزن."
     )
 
 
@@ -680,10 +688,14 @@ async def broadcast_capture(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["broadcast_waiting"] = False
     with db() as conn:
         count = conn.execute("SELECT COUNT(*) AS n FROM members").fetchone()["n"]
+    keyboard = InlineKeyboardMarkup([
+        [InlineKeyboardButton("✅ تأیید ارسال", callback_data="broadcast:confirm")],
+        [InlineKeyboardButton("❌ انصراف", callback_data="broadcast:cancel")],
+    ])
     await msg.reply_text(
-        f"پیش‌نویس تبلیغ ثبت شد. تعداد اعضای ثبت‌شده: {count}\n"
-        "برای ارسال به همه اعضا، /confirmbroadcast را بزن.\n"
-        "برای انصراف، /cancelbroadcast را بزن."
+        f"📣 پیش‌نمایش آماده است.\nتعداد اعضای ثبت‌شده: {count}\n"
+        "پیام بالا را بررسی کن و برای ارسال یا لغو، یکی از دکمه‌ها را بزن.",
+        reply_markup=keyboard,
     )
 
 
@@ -724,6 +736,24 @@ async def broadcast_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(
         f"✅ ارسال تبلیغ تمام شد.\nموفق: {sent}\nناموفق: {failed}"
     )
+
+
+async def broadcast_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not query:
+        return
+    await query.answer()
+
+    if not is_admin(query.from_user.id):
+        await query.message.reply_text("این قابلیت فقط برای مدیر باشگاه فعال است.")
+        return
+
+    if query.data == "broadcast:start":
+        await broadcast_start(update, context)
+    elif query.data == "broadcast:confirm":
+        await broadcast_confirm(update, context)
+    elif query.data == "broadcast:cancel":
+        await broadcast_cancel(update, context)
 
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
@@ -804,6 +834,9 @@ def main():
     app.add_handler(CommandHandler("broadcast", broadcast_start))
     app.add_handler(CommandHandler("confirmbroadcast", broadcast_confirm))
     app.add_handler(CommandHandler("cancelbroadcast", broadcast_cancel))
+    app.add_handler(CallbackQueryHandler(
+        broadcast_button, pattern=r"^broadcast:(start|confirm|cancel)$"
+    ))
     app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, broadcast_capture))
     app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
