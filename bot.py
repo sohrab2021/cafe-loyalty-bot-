@@ -1,3 +1,4 @@
+from pathlib import Path
 import socket
 
 _original_getaddrinfo = socket.getaddrinfo
@@ -112,6 +113,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
          InlineKeyboardButton("🎁 جوایز", callback_data="rewards")],
         [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
          InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
+        [InlineKeyboardButton("📲 دعوت دوستان", callback_data="invite")],
     ]
     await update.message.reply_text(
         f"👑 کافه King\n"
@@ -297,6 +299,24 @@ async def members(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if chunk.strip():
         await update.effective_message.reply_text(chunk.strip())
+
+
+async def invite_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    bot_link = "https://t.me/kpks10_bot"
+    qr_path = Path(__file__).resolve().parent / "king_cafe_qr.png"
+    message = (
+        "📲 دعوت دوستان به کافه King\n\n"
+        "این لینک را برای دوستانت بفرست تا به باشگاه مشتریان بپیوندند 👑\n"
+        f"{bot_link}\n\n"
+        "برای ورود، روی لینک بزن یا QR را اسکن کن."
+    )
+    if qr_path.is_file():
+        with qr_path.open("rb") as qr_file:
+            await query.message.reply_photo(photo=qr_file, caption=message)
+    else:
+        await query.message.reply_text(message)
 
 
 async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -774,6 +794,7 @@ def main():
     app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, broadcast_capture))
     app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
+    app.add_handler(CallbackQueryHandler(invite_callback, pattern=r"^invite$"))
     app.add_handler(CallbackQueryHandler(redeem_callback))
     app.add_error_handler(error_handler)
     log.info("Cafe loyalty bot is starting...")
