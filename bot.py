@@ -78,6 +78,15 @@ def init_db():
                 created_at TEXT NOT NULL
             )
         """)
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS customer_notes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                admin_id INTEGER NOT NULL,
+                note TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -92,6 +101,198 @@ def get_balance(user_id):
 
 def is_admin(user_id):
     return ADMIN_ID is not None and user_id == ADMIN_ID
+
+
+
+async def crm_home(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if not user or not is_admin(user.id):
+        if update.callback_query:
+            await update.callback_query.answer("دسترسی مدیر لازم است.", show_alert=True)
+        return
+
+    context.user_data.pop("crm_state", None)
+    context.user_data.pop("crm_target_id", None)
+    keyboard = [
+        [InlineKeyboardButton("🔎 جست‌وجوی مشتری", callback_data="crm:search")],
+        [InlineKeyboardButton("📊 آمار اعضا", callback_data="crm:stats")],
+        [InlineKeyboardButton("🏠 منوی اصلی", callback_data="menu:home")],
+    ]
+    text = "👥 مدیریت مشتریان\n\nیک گزینه را انتخاب کن."
+    if update.callback_query:
+        await update.callback_query.message.reply_text(
+            text, reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+    else:
+        await update.effective_message.reply_text(
+            text, reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+
+
+async def crm_show_profile(message, user_id: int):
+    with db() as conn:
+        member = conn.execute(
+            "SELECT * FROM members WHERE user_id=?", (user_id,)
+        ).fetchone()
+        if not member:
+            await message.reply_text("❌ مشتری با این شناسه پیدا نشد.")
+            return
+
+        balance = conn.execute(
+            "SELECT COALESCE(SUM(points),0) FROM transactions WHERE user_id=?",
+            (user_id,)
+        ).fetchone()[0]
+        transactions = conn.execute(
+            "SELECT points,note,created_at FROM transactions "
+            "WHERE user_id=? ORDER BY id DESC LIMIT 8", (user_id,)
+        ).fetchall()
+        rewards = conn.execute(
+            "SELECT reward_name,points,status,created_at FROM redemptions "
+            "WHERE user_id=? ORDER BY id DESC LIMIT 5", (user_id,)
+        ).fetchall()
+        notes = conn.execute(
+            "SELECT note,created_at FROM customer_notes "
+            "WHERE user_id=? ORDER BY id DESC LIMIT 5", (user_id,)
+        ).fetchall()
+
+    username = ("@" + member["username"]) if member["username"] else "ندارد"
+    lines = [
+        "👤 پروفایل مشتری",
+        f"شناسه: {user_id}",
+        f"نام: {member['first_name'] or 'ثبت نشده'}",
+        f"نام کاربری: {username}",
+        f"عضویت: {member['joined_at']}",
+        f"⭐ موجودی امتیاز: {balance}",
+        "",
+        "📜 آخرین تراکنش‌های امتیاز:",
+    ]
+    lines += [
+        f"• {r['points']:+} | {r['note'] or 'بدون توضیح'} | {r['created_at']}"
+        for r in transactions
+    ] or ["• سابقه‌ای وجود ندارد."]
+    lines += ["", "🎁 آخرین پاداش‌ها:"]
+    lines += [
+        f"• {r['reward_name']} | {r['points']} امتیاز | {r['status']} | {r['created_at']}"
+        for r in rewards
+    ] or ["• سابقه‌ای وجود ندارد."]
+    lines += ["", "📝 یادداشت‌های مدیریتی:"]
+    lines += [
+        f"• {r['created_at']}: {r['note']}" for r in notes
+    ] or ["• یادداشتی ثبت نشده است."]
+
+    keyboard = [
+        [InlineKeyboardButton("📝 افزودن یادداشت", callback_data=f"crm:note:{user_id}")],
+        [InlineKeyboardButton("🔄 بازگشت به CRM", callback_data="crm:home")],
+    ]
+    await message.reply_text(
+        "\n".join(lines)[:3900],
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+
+async def crm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not is_admin(query.from_user.id):
+        await query.answer("دسترسی مدیر لازم است.", show_alert=True)
+        return
+    await query.answer()
+    data = query.data
+
+    if data == "crm:home":
+        await crm_home(update, context)
+        return
+
+    if data == "crm:search":
+        context.user_data.pop("broadcast_waiting", None)
+        context.user_data.pop("broadcast_message_id", None)
+        context.user_data["crm_state"] = "search"
+        await query.message.reply_text(
+            "🔎 شناسه عددی تلگرام مشتری را بفرست.\nبرای لغو، /cancel را ارسال کن."
+        )
+        return
+
+    if data == "crm:stats":
+        with db() as conn:
+            total = conn.execute("SELECT COUNT(*) FROM members").fetchone()[0]
+            week = conn.execute(
+                "SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-7 days')"
+            ).fetchone()[0]
+            month = conn.execute(
+                "SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-30 days')"
+            ).fetchone()[0]
+        await query.message.reply_text(
+            f"📊 آمار اعضا\n\nکل اعضا: {total}\nعضوگیری ۷ روز اخیر: {week}\nعضوگیری ۳۰ روز اخیر: {month}",
+            reply_markup=InlineKeyboardMarkup([[
+                InlineKeyboardButton("🔙 بازگشت", callback_data="crm:home")
+            ]])
+        )
+        return
+
+    match = re.fullmatch(r"crm:(note|profile):(\d+)", data)
+    if match:
+        action, raw_id = match.groups()
+        target_id = int(raw_id)
+        if action == "profile":
+            await crm_show_profile(query.message, target_id)
+        else:
+            context.user_data.pop("broadcast_waiting", None)
+            context.user_data.pop("broadcast_message_id", None)
+            context.user_data["crm_state"] = "note"
+            context.user_data["crm_target_id"] = target_id
+            await query.message.reply_text(
+                f"یادداشت مشتری {target_id} را ارسال کن.\nبرای لغو، /cancel را بفرست."
+            )
+
+
+async def crm_message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    msg = update.effective_message
+    if not user or not is_admin(user.id) or not msg or not msg.text:
+        return
+    state = context.user_data.get("crm_state")
+    if state not in ("search", "note"):
+        return
+
+    if state == "search":
+        raw = msg.text.strip()
+        if not raw.isdigit():
+            await msg.reply_text("شناسه باید عددی باشد. دوباره بفرست یا /cancel را بزن.")
+            return
+        context.user_data.pop("crm_state", None)
+        await crm_show_profile(msg, int(raw))
+        return
+
+    note = msg.text.strip()
+    target_id = context.user_data.get("crm_target_id")
+    if not target_id or not note:
+        await msg.reply_text("شناسه مشتری یا متن یادداشت معتبر نیست.")
+        return
+    with db() as conn:
+        exists = conn.execute(
+            "SELECT 1 FROM members WHERE user_id=?", (target_id,)
+        ).fetchone()
+        if not exists:
+            await msg.reply_text("مشتری پیدا نشد؛ یادداشت ثبت نشد.")
+            context.user_data.pop("crm_state", None)
+            context.user_data.pop("crm_target_id", None)
+            return
+        conn.execute(
+            "INSERT INTO customer_notes(user_id,admin_id,note,created_at) VALUES(?,?,?,?)",
+            (target_id, user.id, note[:2000], now())
+        )
+    context.user_data.pop("crm_state", None)
+    context.user_data.pop("crm_target_id", None)
+    await msg.reply_text("✅ یادداشت مدیریتی ثبت شد.")
+    await crm_show_profile(msg, target_id)
+
+
+async def crm_cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        return
+    context.user_data.pop("crm_state", None)
+    context.user_data.pop("crm_target_id", None)
+    await update.effective_message.reply_text("عملیات CRM لغو شد.")
+
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
@@ -117,6 +318,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if is_admin(user.id):
         keyboard.append([
             InlineKeyboardButton("📣 ارسال همگانی", callback_data="broadcast:start")
+        ])
+        keyboard.append([
+            InlineKeyboardButton("👥 مدیریت مشتریان", callback_data="crm:home")
         ])
     await update.message.reply_text(
         f"👑 کافه King\n"
@@ -341,6 +545,9 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if is_admin(query.from_user.id):
             keyboard.append([
                 InlineKeyboardButton("📣 ارسال همگانی", callback_data="broadcast:start")
+            ])
+            keyboard.append([
+                InlineKeyboardButton("👥 مدیریت مشتریان", callback_data="crm:home")
             ])
         await query.message.reply_text(
             f"👑 {CAFE_NAME}\n\nیک دسته را انتخاب کن:",
@@ -656,6 +863,8 @@ async def broadcast_start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not is_admin(update.effective_user.id):
         await update.effective_message.reply_text("این فرمان فقط برای مدیر باشگاه فعال است.")
         return
+    context.user_data.pop("crm_state", None)
+    context.user_data.pop("crm_target_id", None)
     context.user_data["broadcast_waiting"] = True
     context.user_data.pop("broadcast_message_id", None)
     await update.effective_message.reply_text(
@@ -814,6 +1023,16 @@ CAFE_MENU = {
 # ===== پایان اطلاعات منو =====
 
 
+
+async def combined_message_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    msg = update.effective_message
+    state = context.user_data.get("crm_state")
+    if user and is_admin(user.id) and state in ("search", "note") and msg and msg.text:
+        await crm_message_handler(update, context)
+        return
+    await broadcast_capture(update, context)
+
 def main():
     if not BOT_TOKEN:
         raise SystemExit("خطا: مقدار BOT_TOKEN را در متغیرهای محیطی تنظیم کن.")
@@ -821,6 +1040,8 @@ def main():
     app = Application.builder().token(BOT_TOKEN).build()
     app.bot_data["ai_rewards"] = REWARDS
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("crm", crm_home))
+    app.add_handler(CommandHandler("cancel", crm_cancel))
     app.add_handler(CommandHandler("myid", myid))
     app.add_handler(CommandHandler("points", points))
     app.add_handler(CommandHandler("rewards", rewards))
@@ -837,11 +1058,12 @@ def main():
     app.add_handler(CallbackQueryHandler(
         broadcast_button, pattern=r"^broadcast:(start|confirm|cancel)$"
     ))
-    app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, broadcast_capture))
+    app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, combined_message_handler))
     app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
     app.add_handler(CallbackQueryHandler(invite_callback, pattern=r"^invite$"))
     app.add_handler(CallbackQueryHandler(order_call_callback, pattern=r"^order:call$"))
+    app.add_handler(CallbackQueryHandler(crm_callback, pattern=r"^crm:"))
     app.add_handler(CallbackQueryHandler(redeem_callback))
     app.add_error_handler(error_handler)
     log.info("Cafe loyalty bot is starting...")
