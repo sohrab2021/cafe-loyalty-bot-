@@ -1,3 +1,7 @@
+from cart_core import (
+    CAFE_MENU as CART_MENU, init_cart_db, add_item, get_cart,
+    change_quantity, remove_item, clear_cart, checkout, format_toman,
+)
 from pathlib import Path
 import socket
 
@@ -13,6 +17,8 @@ socket.getaddrinfo = _ipv4_first_getaddrinfo
 import os
 import sqlite3
 import asyncio
+import csv
+import io
 from telegram.error import TelegramError
 from telegram.ext import MessageHandler, filters
 import logging
@@ -114,11 +120,14 @@ async def crm_home(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.pop("crm_state", None)
     context.user_data.pop("crm_target_id", None)
     keyboard = [
+        [InlineKeyboardButton("📊 داشبورد مدیریتی", callback_data="crm:stats")],
         [InlineKeyboardButton("🔎 جست‌وجوی مشتری", callback_data="crm:search")],
-        [InlineKeyboardButton("📊 آمار اعضا", callback_data="crm:stats")],
+        [InlineKeyboardButton("⭐ مشتریان برتر", callback_data="crm:top")],
+        [InlineKeyboardButton("💤 مشتریان غیرفعال", callback_data="crm:inactive")],
+        [InlineKeyboardButton("📥 خروجی اعضا (CSV)", callback_data="crm:export")],
         [InlineKeyboardButton("🏠 منوی اصلی", callback_data="menu:home")],
     ]
-    text = "👥 مدیریت مشتریان\n\nیک گزینه را انتخاب کن."
+    text = "👑 پنل حرفه‌ای CRM\n\nمدیریت مشتریان، وفاداری و گزارش‌گیری\nیک بخش را انتخاب کن."
     if update.callback_query:
         await update.callback_query.message.reply_text(
             text, reply_markup=InlineKeyboardMarkup(keyboard)
@@ -214,18 +223,41 @@ async def crm_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if data == "crm:stats":
         with db() as conn:
             total = conn.execute("SELECT COUNT(*) FROM members").fetchone()[0]
-            week = conn.execute(
-                "SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-7 days')"
-            ).fetchone()[0]
-            month = conn.execute(
-                "SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-30 days')"
-            ).fetchone()[0]
-        await query.message.reply_text(
-            f"📊 آمار اعضا\n\nکل اعضا: {total}\nعضوگیری ۷ روز اخیر: {week}\nعضوگیری ۳۰ روز اخیر: {month}",
-            reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("🔙 بازگشت", callback_data="crm:home")
-            ]])
-        )
+            week = conn.execute("SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-7 days')").fetchone()[0]
+            month = conn.execute("SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-30 days')").fetchone()[0]
+            points_out = conn.execute("SELECT COALESCE(SUM(CASE WHEN points>0 THEN points ELSE 0 END),0) FROM transactions").fetchone()[0]
+            points_used = conn.execute("SELECT COALESCE(SUM(points),0) FROM redemptions WHERE lower(status) IN ('approved','approved_paid','completed','تأییدشده','تاییدشده')").fetchone()[0]
+            pending = conn.execute("SELECT COUNT(*) FROM redemptions WHERE status='pending'").fetchone()[0]
+        text = (f"📊 داشبورد مدیریتی\n\n👥 کل اعضا: {total}\n🆕 عضو جدید در ۷ روز: {week}\n📅 عضو جدید در ۳۰ روز: {month}\n⭐ مجموع امتیازهای مثبت ثبت‌شده: {points_out}\n🎁 امتیاز پاداش‌های تأییدشده: {points_used}\n⏳ درخواست پاداش در انتظار: {pending}\n\nℹ️ آمار فروش فقط پس از اتصال به صندوق قابل محاسبه است.")
+        await query.message.reply_text(text, reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت به CRM", callback_data="crm:home")]]))
+        return
+
+    if data in ("crm:top", "crm:inactive"):
+        with db() as conn:
+            if data == "crm:top":
+                rows = conn.execute("SELECT m.user_id,m.first_name,m.username,COALESCE(SUM(t.points),0) balance FROM members m LEFT JOIN transactions t ON t.user_id=m.user_id GROUP BY m.user_id ORDER BY balance DESC,m.joined_at ASC LIMIT 10").fetchall()
+                title = "⭐ ۱۰ مشتری با بیشترین موجودی امتیاز"
+            else:
+                rows = conn.execute("SELECT m.user_id,m.first_name,m.username,COALESCE(SUM(t.points),0) balance FROM members m LEFT JOIN transactions t ON t.user_id=m.user_id WHERE NOT EXISTS (SELECT 1 FROM transactions tx WHERE tx.user_id=m.user_id AND datetime(tx.created_at)>=datetime('now','-30 days')) GROUP BY m.user_id ORDER BY m.joined_at ASC LIMIT 20").fetchall()
+                title = "💤 مشتریان بدون تراکنش امتیاز در ۳۰ روز اخیر\n(این معیار جایگزین قطعیِ آخرین خرید نیست.)"
+        lines = [title, ""]
+        lines += [f"• {r['first_name'] or 'بدون نام'} | @{r['username'] or 'ندارد'} | شناسه: {r['user_id']} | امتیاز: {r['balance']}" for r in rows]
+        if not rows:
+            lines.append("موردی پیدا نشد.")
+        await query.message.reply_text("\n".join(lines)[:3900], reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton("🔙 بازگشت", callback_data="crm:home")]]))
+        return
+
+    if data == "crm:export":
+        with db() as conn:
+            rows = conn.execute("SELECT m.user_id,m.first_name,m.username,m.joined_at,COALESCE(SUM(t.points),0) AS balance FROM members m LEFT JOIN transactions t ON t.user_id=m.user_id GROUP BY m.user_id ORDER BY m.joined_at DESC").fetchall()
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["telegram_user_id", "first_name", "username", "joined_at", "points_balance"])
+        writer.writerows([[r["user_id"], r["first_name"], r["username"], r["joined_at"], r["balance"]] for r in rows])
+        file_obj = io.BytesIO(("\ufeff" + output.getvalue()).encode("utf-8"))
+        file_obj.name = "cafe_members.csv"
+        file_obj.seek(0)
+        await query.message.reply_document(document=file_obj, caption=f"📥 خروجی اعضای باشگاه\nتعداد اعضا: {len(rows)}\nفقط برای استفاده مدیریتی؛ اطلاعات مشتریان را محرمانه نگه دار.")
         return
 
     match = re.fullmatch(r"crm:(note|profile):(\d+)", data)
@@ -314,6 +346,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
          InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
         [InlineKeyboardButton("📲 دعوت دوستان", callback_data="invite")],
+        [InlineKeyboardButton("🛒 سبد خرید", callback_data="cart:show")],
     ]
     if is_admin(user.id):
         keyboard.append([
@@ -610,6 +643,7 @@ async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         await query.message.reply_text("محصول پیدا نشد؛ دوباره از منو انتخاب کن.")
         return
 
+    size = ""
     if category == "pizza":
         size = parts[4] if len(parts) > 4 else ""
         if size == "single":
@@ -623,24 +657,164 @@ async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         name, price = item
         size_text = ""
 
+    add_callback = f"cart:add:{category}:{index}"
+    if category == "pizza":
+        add_callback += f":{size}"
+
     title = f"{name} ({size_text})" if size_text else name
     await query.message.reply_text(
-        f"✅ انتخاب شما: {title}\nقیمت: {price}\n\n"
-        "برای ثبت سفارش، دکمه «🛒 سفارش و خرید» را بزن.",
+        f"🍽 انتخاب شما: {title}\nقیمت: {price} هزار تومان",
         reply_markup=InlineKeyboardMarkup([
-            [InlineKeyboardButton(
-                "🛒 سفارش و خرید", callback_data="order:call"
-            )],
-            [InlineKeyboardButton(
-                "🔙 بازگشت به دسته",
-                callback_data=f"menu:{category}"
-            )],
-            [InlineKeyboardButton(
-                "🏠 منوی اصلی", callback_data="menu:home"
-            )],
+            [InlineKeyboardButton("➕ افزودن به سبد خرید", callback_data=add_callback)],
+            [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")],
+            [InlineKeyboardButton("🔙 بازگشت به دسته", callback_data=f"menu:{category}")],
+            [InlineKeyboardButton("🏠 منوی اصلی", callback_data="menu:home")],
         ]),
     )
 
+
+async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    data = query.data
+    uid = query.from_user.id
+    await query.answer()
+
+    try:
+        if data == "cart:show":
+            cart = get_cart(DB_PATH, uid)
+            lines = ["🛒 سبد خرید"]
+            keyboard = []
+            for item in cart["items"]:
+                name = item["product_name"]
+                if item["size"]:
+                    name += f" ({item['size']})"
+                lines.append(
+                    f"{name}: {item['quantity']} عدد — "
+                    f"{format_toman(item['unit_price_toman'] * item['quantity'])}"
+                )
+                key = item["product_key"]
+                keyboard.append([
+                    InlineKeyboardButton("➖", callback_data=f"cart:qty:{key}:-1"),
+                    InlineKeyboardButton(f"{item['quantity']} عدد", callback_data="cart:show"),
+                    InlineKeyboardButton("➕", callback_data=f"cart:qty:{key}:1"),
+                    InlineKeyboardButton("🗑", callback_data=f"cart:remove:{key}"),
+                ])
+            lines.append(f"\nمبلغ کل: {format_toman(cart['total_toman'])}")
+            if cart["items"]:
+                keyboard.append([InlineKeyboardButton("✅ ثبت سفارش", callback_data="cart:checkout")])
+                keyboard.append([InlineKeyboardButton("🧹 خالی‌کردن سبد", callback_data="cart:clear")])
+            else:
+                lines.append("سبد خرید خالی است.")
+            keyboard.append([InlineKeyboardButton("🍽 منو", callback_data="menu:home")])
+            await query.message.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(keyboard))
+            return
+
+        if data.startswith("cart:add:"):
+            parts = data.split(":")
+            if len(parts) not in (4, 5):
+                raise ValueError("درخواست محصول نامعتبر است.")
+            category, index = parts[2], int(parts[3])
+            size = parts[4] if len(parts) == 5 else ""
+            product = add_item(DB_PATH, uid, category, index, size)
+            await query.message.reply_text(
+                f"✅ {product['name']}"
+                + (f" ({product['size']})" if product["size"] else "")
+                + " به سبد اضافه شد.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")],
+                    [InlineKeyboardButton("🍽 ادامه خرید", callback_data=f"menu:{category}")],
+                ]),
+            )
+            return
+
+        if data.startswith("cart:qty:"):
+            parts = data.split(":")
+            if len(parts) != 4 or parts[3] not in ("-1", "1"):
+                raise ValueError("درخواست تغییر تعداد نامعتبر است.")
+            change_quantity(DB_PATH, uid, parts[2], int(parts[3]))
+            await query.message.reply_text(
+                "تعداد سبد به‌روزرسانی شد.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")]
+                ]),
+            )
+            return
+
+        if data.startswith("cart:remove:"):
+            key = data.removeprefix("cart:remove:")
+            if not key or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in key):
+                raise ValueError("شناسه محصول نامعتبر است.")
+            remove_item(DB_PATH, uid, key)
+            await query.message.reply_text(
+                "محصول از سبد حذف شد.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")]
+                ]),
+            )
+            return
+
+        if data == "cart:clear":
+            clear_cart(DB_PATH, uid)
+            await query.message.reply_text(
+                "سبد خرید خالی شد.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🍽 بازگشت به منو", callback_data="menu:home")]
+                ]),
+            )
+            return
+
+        if data == "cart:checkout":
+            result = checkout(DB_PATH, uid)
+
+            # اطلاع‌رسانی مدیر؛ خطای ارسال نباید ثبت سفارش را باطل کند.
+            if ADMIN_ID is not None:
+                admin_text = (
+                    "🛎 سفارش جدید کافه King\n\n"
+                    f"شماره سفارش: {result['order_number']}\n"
+                    f"شناسه تلگرام مشتری: {uid}\n"
+                    f"مبلغ: {format_toman(result['total_toman'])}\n"
+                    "وضعیت سفارش: در انتظار پرداخت\n"
+                    "وضعیت پرداخت: تأییدنشده"
+                )
+                try:
+                    await context.bot.send_message(
+                        chat_id=ADMIN_ID,
+                        text=admin_text,
+                    )
+                except Exception:
+                    log.exception(
+                        "Order saved but admin notification failed; "
+                        "order=%s user_id=%s",
+                        result["order_number"], uid
+                    )
+            else:
+                log.warning(
+                    "Order saved but ADMIN_ID is not configured; "
+                    "order=%s user_id=%s",
+                    result["order_number"], uid
+                )
+            await query.message.reply_text(
+                "🧾 سفارش شما ثبت شد.\n\n"
+                f"شماره سفارش: {result['order_number']}\n"
+                f"مبلغ: {format_toman(result['total_toman'])}\n"
+                "وضعیت: در انتظار پرداخت\n"
+                "پرداخت: تأیید نشده\n\n"
+                "برای هماهنگی نهایی و روش دریافت، با کافه تماس بگیرید:\n"
+                "📞 09105750633 — سهرابی\n\n"
+                "این پیام به معنی دریافت وجه یا تأیید پرداخت نیست.",
+                reply_markup=InlineKeyboardMarkup([
+                    [InlineKeyboardButton("🍽 بازگشت به منو", callback_data="menu:home")]
+                ]),
+            )
+            return
+
+    except ValueError as exc:
+        await query.message.reply_text(f"⚠️ {exc}")
+    except Exception:
+        log.exception("Cart action failed; user_id=%s", uid)
+        await query.message.reply_text(
+            "خطایی در پردازش سبد خرید رخ داد. لطفاً دوباره تلاش کن."
+        )
 
 async def order_call_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
@@ -1037,6 +1211,7 @@ def main():
     if not BOT_TOKEN:
         raise SystemExit("خطا: مقدار BOT_TOKEN را در متغیرهای محیطی تنظیم کن.")
     init_db()
+    init_cart_db(DB_PATH)
     app = Application.builder().token(BOT_TOKEN).build()
     app.bot_data["ai_rewards"] = REWARDS
     app.add_handler(CommandHandler("start", start))
@@ -1064,6 +1239,10 @@ def main():
     app.add_handler(CallbackQueryHandler(invite_callback, pattern=r"^invite$"))
     app.add_handler(CallbackQueryHandler(order_call_callback, pattern=r"^order:call$"))
     app.add_handler(CallbackQueryHandler(crm_callback, pattern=r"^crm:"))
+    app.add_handler(CallbackQueryHandler(
+        cart_action,
+        pattern=r"^cart:(show|add:|qty:|remove:|clear$|checkout$)"
+    ))
     app.add_handler(CallbackQueryHandler(redeem_callback))
     app.add_error_handler(error_handler)
     log.info("Cafe loyalty bot is starting...")
