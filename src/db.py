@@ -276,7 +276,7 @@ async def checkout(env, user_id, event_id):
     for item in cart["items"]:
         statements.append(
             env.DB.prepare(
-                """INSERT INTO order_items(order_id,product_key,product_name,size,unit_price_toman,quantity,line_total_toman)
+                """INSERT OR IGNORE INTO order_items(order_id,product_key,product_name,size,unit_price_toman,quantity,line_total_toman)
                    SELECT id,?,?,?,?,?,? FROM orders WHERE order_number=?"""
             ).bind(item["product_key"], item["product_name"], item["size"], int(item["unit_price_toman"]),
                    int(item["quantity"]), int(item["unit_price_toman"]) * int(item["quantity"]), order_number)
