@@ -332,3 +332,69 @@ async def update_language(env, user_id, language):
         raise ValueError("زبان پشتیبانی نمی‌شود.")
     await run(env, "UPDATE members SET language=? WHERE user_id=?", language, int(user_id))
     return language
+
+
+
+async def list_members(env, limit=100, offset=0):
+    limit = max(1, min(int(limit), 500))
+    offset = max(0, int(offset))
+    return await all_rows(
+        env,
+        f"SELECT user_id,first_name,username,joined_at FROM members ORDER BY joined_at DESC LIMIT {limit} OFFSET {offset}",
+    )
+
+
+async def get_member_count(env):
+    row = await first(env, "SELECT COUNT(*) AS n FROM members")
+    return int(row["n"] if row else 0)
+
+
+async def get_top_members(env, limit=10):
+    limit = max(1, min(int(limit), 50))
+    return await all_rows(
+        env,
+        f"""SELECT m.user_id,m.first_name,m.username,
+            COALESCE(SUM(t.points),0) AS balance
+            FROM members m LEFT JOIN transactions t ON t.user_id=m.user_id
+            GROUP BY m.user_id ORDER BY balance DESC,m.joined_at ASC LIMIT {limit}""",
+    )
+
+
+async def get_inactive_members(env, days=30, limit=20):
+    days = max(1, min(int(days), 365))
+    limit = max(1, min(int(limit), 50))
+    return await all_rows(
+        env,
+        f"""SELECT m.user_id,m.first_name,m.username,m.joined_at,
+            COALESCE((SELECT SUM(t.points) FROM transactions t WHERE t.user_id=m.user_id),0) AS balance
+            FROM members m
+            WHERE NOT EXISTS (
+              SELECT 1 FROM transactions tx WHERE tx.user_id=m.user_id
+              AND datetime(tx.created_at)>=datetime('now','-{days} days')
+            )
+            ORDER BY m.joined_at ASC LIMIT {limit}""",
+    )
+
+
+async def get_crm_stats(env):
+    return await first(
+        env,
+        """SELECT
+          (SELECT COUNT(*) FROM members) AS total_members,
+          (SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-7 days')) AS joined_7d,
+          (SELECT COUNT(*) FROM members WHERE datetime(joined_at)>=datetime('now','-30 days')) AS joined_30d,
+          (SELECT COALESCE(SUM(CASE WHEN points>0 THEN points ELSE 0 END),0) FROM transactions) AS points_issued,
+          (SELECT COALESCE(SUM(-points),0) FROM transactions WHERE points<0) AS points_spent,
+          (SELECT COUNT(*) FROM redemptions WHERE status='pending') AS pending_redemptions"""
+    )
+
+
+async def export_members(env, limit=500):
+    limit = max(1, min(int(limit), 500))
+    return await all_rows(
+        env,
+        f"""SELECT m.user_id,m.first_name,m.username,m.joined_at,
+            COALESCE(SUM(t.points),0) AS points_balance
+            FROM members m LEFT JOIN transactions t ON t.user_id=m.user_id
+            GROUP BY m.user_id ORDER BY m.joined_at DESC LIMIT {limit}""",
+    )
