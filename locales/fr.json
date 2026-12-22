@@ -9,5 +9,17 @@
   "language_changed": "✅ Langue mise à jour.",
   "request_reward": "Demander {reward}",
   "admin_only": "Cette commande est réservée aux administrateurs du club.",
-  "invalid_user_id": "Identifiant utilisateur invalide."
+  "invalid_user_id": "Identifiant utilisateur invalide.",
+  "menu_food": "🍔 Plats et sandwichs",
+  "menu_pizza": "🍕 Pizza",
+  "menu_hot": "☕ Café et boissons chaudes",
+  "menu_cold": "🥤 Boissons froides",
+  "menu_points": "⭐ Mes points",
+  "menu_rewards": "🎁 Récompenses",
+  "menu_history": "📜 Historique des points",
+  "menu_myid": "🆔 Mon identifiant",
+  "menu_invite": "📲 Inviter des amis",
+  "menu_cart": "🛒 Panier",
+  "menu_language": "🌐 Changer de langue",
+  "menu_choose": "Choisissez une catégorie :"
 }
