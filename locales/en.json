@@ -9,5 +9,17 @@
   "language_changed": "✅ Language updated successfully.",
   "request_reward": "Request {reward}",
   "admin_only": "This command is for club administrators only.",
-  "invalid_user_id": "Invalid user ID."
+  "invalid_user_id": "Invalid user ID.",
+  "menu_food": "🍔 Food & sandwiches",
+  "menu_pizza": "🍕 Pizza",
+  "menu_hot": "☕ Coffee & hot drinks",
+  "menu_cold": "🥤 Cold drinks",
+  "menu_points": "⭐ My points",
+  "menu_rewards": "🎁 Rewards",
+  "menu_history": "📜 Points history",
+  "menu_myid": "🆔 My ID",
+  "menu_invite": "📲 Invite friends",
+  "menu_cart": "🛒 Shopping cart",
+  "menu_language": "🌐 Change language",
+  "menu_choose": "Choose a category:"
 }
