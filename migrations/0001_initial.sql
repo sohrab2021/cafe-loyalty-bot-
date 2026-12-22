@@ -78,7 +78,8 @@ CREATE TABLE IF NOT EXISTS order_items (
   size TEXT NOT NULL DEFAULT '',
   unit_price_toman INTEGER NOT NULL,
   quantity INTEGER NOT NULL CHECK(quantity > 0),
-  line_total_toman INTEGER NOT NULL
+  line_total_toman INTEGER NOT NULL,
+  UNIQUE(order_id, product_key)
 );
 
 CREATE TABLE IF NOT EXISTS processed_updates (
