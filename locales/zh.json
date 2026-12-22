@@ -1,0 +1,13 @@
+{
+  "welcome": "👑 King 咖啡馆\n你好，{name}！欢迎光临 🌟\n请使用下方菜单查看商品、积分和奖励。\n加入会员计划完全免费。",
+  "points_balance": "⭐ 当前积分：{points}",
+  "rewards_list": "🎁 会员奖励",
+  "history_empty": "暂无积分交易记录。",
+  "history_title": "📜 最近积分记录：",
+  "help_customer": "会员计划帮助 🍔\n/start — 主菜单和注册\n/points — 查看积分\n/rewards — 奖励与兑换\n/history — 积分记录\n/myid — Telegram ID\n/language — 更改语言\n当前版本的消费积分由管理员手动添加。",
+  "choose_language": "🌐 请选择语言：",
+  "language_changed": "✅ 语言已更新。",
+  "request_reward": "申请 {reward}",
+  "admin_only": "此命令仅供会员计划管理员使用。",
+  "invalid_user_id": "用户 ID 无效。"
+}
