@@ -1,5 +1,3 @@
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS members (
   user_id INTEGER PRIMARY KEY,
   first_name TEXT NOT NULL DEFAULT '',
