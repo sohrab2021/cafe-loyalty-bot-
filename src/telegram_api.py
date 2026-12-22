@@ -24,3 +24,11 @@ async def send_text(token, chat_id, text):
         "text": str(text)[:4096],
         "disable_web_page_preview": True,
     })
+
+
+async def copy_message(token, chat_id, from_chat_id, message_id):
+    return await call(token, "copyMessage", {
+        "chat_id": int(chat_id),
+        "from_chat_id": int(from_chat_id),
+        "message_id": int(message_id),
+    })
