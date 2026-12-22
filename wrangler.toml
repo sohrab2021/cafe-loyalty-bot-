@@ -1,0 +1,15 @@
+"$schema" = "node_modules/wrangler/config-schema.json"
+name = "cafe-loyalty-bot"
+main = "src/entry.py"
+compatibility_date = "2026-12-21"
+compatibility_flags = ["python_workers"]
+
+[vars]
+CAFE_NAME = "کافه King"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "cafe-loyalty-db"
+# Replace with the UUID returned by: npx wrangler d1 create cafe-loyalty-db
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
