@@ -26,3 +26,7 @@ node_modules/
 .pytest_cache/
 .coverage
 dist/
+
+# Private one-time migration exports (contain customer data)
+legacy_import.sql
+*.legacy.sql
