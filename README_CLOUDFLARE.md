@@ -113,6 +113,6 @@ npx wrangler d1 execute cafe-loyalty-db --remote --file=legacy_import.sql
 - `/crm`، `/customer USER_ID`، `/note USER_ID متن`
 - `/top`، `/inactive`
 - `/exportcsv [OFFSET]` — خروجی متنی CSV در قطعات ۳۵ ردیفی، حداکثر ۱۰۰ عضو.
-- `/broadcast متن` — ابتدا پیش‌نمایش؛ ارسال فقط پس از `/confirmbroadcast`، هر بار ۴۰ عضو. برای لغو `/cancelbroadcast`.
+- `/broadcast متن` — پیش‌نمایش متن؛ یا `/broadcast` و ارسال پیام بعدی برای متن/عکس/ویدئو/فایل. ارسال فقط پس از `/confirmbroadcast`، هر بار ۴۰ عضو. برای لغو `/cancelbroadcast`.
 
 پخش همگانی متن و رسانه با قابلیت copyMessage پیاده‌سازی شده است. خروجی CSV فعلاً به‌صورت متن قطعه‌بندی‌شده ارسال می‌شود، نه فایل ضمیمه.
