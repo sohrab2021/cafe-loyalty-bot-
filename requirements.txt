@@ -1,2 +1,1 @@
-python-telegram-bot>=21.6,<23
-httpx>=0.28.1,<1
+edgebot==0.3.0
