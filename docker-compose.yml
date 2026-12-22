@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     env_file:
       - .env
+    user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
     volumes:
       - ./data:/app/data
     init: true
