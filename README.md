@@ -8,6 +8,8 @@
 >
 > A Python Telegram bot for cafe loyalty programs. You run it on infrastructure you control; the project does not host your bot or store your customer data.
 
+> Translation status: welcome, main navigation, points, reward headings, history and help are localized. Some product labels, cart messages and admin/CRM screens remain Persian in this first pass.
+
 ## 🔵 Features
 - ✅ SQLite persistence for members, points, redemptions, customer notes, carts and orders
 - ✅ Docker Compose deployment with a non-root container user
