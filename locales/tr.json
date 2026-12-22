@@ -9,5 +9,17 @@
   "language_changed": "✅ Dil başarıyla güncellendi.",
   "request_reward": "{reward} talep et",
   "admin_only": "Bu komut yalnızca kulüp yöneticilerine açıktır.",
-  "invalid_user_id": "Geçersiz kullanıcı kimliği."
+  "invalid_user_id": "Geçersiz kullanıcı kimliği.",
+  "menu_food": "🍔 Yiyecek ve sandviçler",
+  "menu_pizza": "🍕 Pizza",
+  "menu_hot": "☕ Kahve ve sıcak içecekler",
+  "menu_cold": "🥤 Soğuk içecekler",
+  "menu_points": "⭐ Puanlarım",
+  "menu_rewards": "🎁 Ödüller",
+  "menu_history": "📜 Puan geçmişi",
+  "menu_myid": "🆔 Kimliğim",
+  "menu_invite": "📲 Arkadaşlarını davet et",
+  "menu_cart": "🛒 Sepet",
+  "menu_language": "🌐 Dili değiştir",
+  "menu_choose": "Bir kategori seç:"
 }
