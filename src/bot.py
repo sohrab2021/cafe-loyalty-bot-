@@ -286,7 +286,7 @@ def build_bot(token):
 
     @bot.on_message
     async def capture_broadcast_message(ctx: Context):
-        if not _admin(ctx):
+        if not _admin(ctx) or str(ctx.text or "").startswith("/"):
             return
         session = await db.get_session(ctx.env, _uid(ctx))
         if not session or session.get("state") != "broadcast_waiting":
