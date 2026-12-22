@@ -17,5 +17,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 - SQLite data directory is created automatically when needed.
 - Existing member, transaction, redemption, CRM, cart and order tables are retained.
+- Added a safe SQLite backup-API importer for existing `cafe_club.sqlite3` files.
 - Default database path for new installs is `data/loyalty.db`; existing operators should keep their current database path in `DB_PATH`.
 - Cloudflare Workers are documented as unsupported by the current long-polling entrypoint without a webhook adapter.
