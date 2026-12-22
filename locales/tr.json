@@ -21,5 +21,7 @@
   "menu_invite": "📲 Arkadaşlarını davet et",
   "menu_cart": "🛒 Sepet",
   "menu_language": "🌐 Dili değiştir",
-  "menu_choose": "Bir kategori seç:"
+  "menu_choose": "Bir kategori seç:",
+  "myid_text": "Telegram sayısal kimliğiniz: {user_id}",
+  "invite_text": "📲 Arkadaşlarını King Kafe'ye davet et\n\nSadakat kulübüne katılmaları için bu bağlantıyı paylaş 👑\n{bot_link}\n\nKatılmak için bağlantıyı aç veya QR kodunu tara."
 }
