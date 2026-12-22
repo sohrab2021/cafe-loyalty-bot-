@@ -16,6 +16,7 @@ def _ipv4_first_getaddrinfo(*args, **kwargs):
 socket.getaddrinfo = _ipv4_first_getaddrinfo
 
 import os
+import re
 import sqlite3
 import asyncio
 import csv
