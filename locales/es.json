@@ -21,5 +21,7 @@
   "menu_invite": "📲 Invitar amigos",
   "menu_cart": "🛒 Carrito",
   "menu_language": "🌐 Cambiar idioma",
-  "menu_choose": "Elige una categoría:"
+  "menu_choose": "Elige una categoría:",
+  "myid_text": "Tu ID numérico de Telegram: {user_id}",
+  "invite_text": "📲 Invita a tus amigos a Café King\n\nComparte este enlace para que se unan al club de fidelidad 👑\n{bot_link}\n\nAbre el enlace o escanea el código QR para unirte."
 }
