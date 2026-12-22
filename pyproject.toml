@@ -1,0 +1,13 @@
+[project]
+name = "cafe-loyalty-worker"
+version = "0.1.0"
+description = "Telegram cafe loyalty bot on Cloudflare Workers and D1"
+requires-python = ">=3.12"
+dependencies = ["edgebot==0.3.0"]
+
+[dependency-groups]
+dev = ["workers-py", "pytest>=8.0"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
