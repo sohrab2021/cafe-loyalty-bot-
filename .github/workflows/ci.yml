@@ -27,6 +27,12 @@ jobs:
         run: ruff check bot.py cart_core.py i18n.py tests --select E9,F63,F7,F82
       - name: Run tests
         run: pytest -q
+      - name: Validate shell scripts
+        run: bash -n install.sh install-termux.sh scripts/backup.sh scripts/import-existing-db.sh
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
       - name: Build Docker image
         run: docker build -t cafe-loyalty-bot:test .
   dockerfile:
