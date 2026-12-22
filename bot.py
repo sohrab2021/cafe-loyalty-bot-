@@ -410,8 +410,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(
-        f"شناسه عددی تلگرام شما: {update.effective_user.id}\n"
-        "برای امنیت، این شناسه عمومی مثل رمز عبور نیست؛ اما فقط در اختیار مدیر مورد اعتماد قرار بده."
+        t("myid_text", get_language(update.effective_user.id), user_id=update.effective_user.id)
     )
 
 async def points(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -580,10 +579,7 @@ async def invite_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     bot_link = "https://t.me/kpks10_bot"
     qr_path = Path(__file__).resolve().parent / "king_cafe_qr.png"
     message = (
-        "📲 دعوت دوستان به کافه King\n\n"
-        "این لینک را برای دوستانت بفرست تا به باشگاه مشتریان بپیوندند 👑\n"
-        f"{bot_link}\n\n"
-        "برای ورود، روی لینک بزن یا QR را اسکن کن."
+        t("invite_text", get_language(query.from_user.id), bot_link=bot_link)
     )
     if qr_path.is_file():
         with qr_path.open("rb") as qr_file:
@@ -866,26 +862,27 @@ async def redeem_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     uid = query.from_user.id
+    lang = get_language(uid)
     data = query.data
     if data == "points":
-        await query.message.reply_text(f"⭐ امتیاز فعلی شما: {get_balance(uid)}")
+        await query.message.reply_text(t("points_balance", lang, points=get_balance(uid)))
         return
     if data == "rewards":
-        lines = ["🎁 جوایز باشگاه:"]
+        lines = [t("rewards_list", lang)]
         for rid, reward in REWARDS.items():
-            lines.append(f"{rid}. {reward['name']} — {reward['points']} امتیاز")
+            lines.append(f"{rid}. {reward['name']} — {reward['points']}")
         await query.message.reply_text("\n".join(lines))
         return
     if data == "history":
         with db() as conn:
             rows = conn.execute("SELECT points, note FROM transactions WHERE user_id=? ORDER BY id DESC LIMIT 10", (uid,)).fetchall()
         if not rows:
-            await query.message.reply_text("هنوز سابقه‌ای ثبت نشده.")
+            await query.message.reply_text(t("history_empty", lang))
         else:
-            await query.message.reply_text("📜 سابقه امتیاز:\n" + "\n".join(f"{r['points']:+d} — {r['note']}" for r in rows))
+            await query.message.reply_text(t("history_title", lang) + "\n" + "\n".join(f"{r['points']:+d} — {r['note']}" for r in rows))
         return
     if data == "myid":
-        await query.message.reply_text(f"شناسه عددی شما: {uid}")
+        await query.message.reply_text(t("myid_text", lang, user_id=uid))
         return
     if data.startswith("redeem:"):
         rid = data.split(":", 1)[1]
