@@ -21,5 +21,7 @@
   "menu_invite": "📲 Invite friends",
   "menu_cart": "🛒 Shopping cart",
   "menu_language": "🌐 Change language",
-  "menu_choose": "Choose a category:"
+  "menu_choose": "Choose a category:",
+  "myid_text": "Your Telegram numeric ID: {user_id}",
+  "invite_text": "📲 Invite friends to King Cafe\n\nShare this link so your friends can join the loyalty club 👑\n{bot_link}\n\nOpen the link or scan the QR code to join."
 }
