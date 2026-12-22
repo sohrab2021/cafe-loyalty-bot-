@@ -97,23 +97,23 @@ async def get_redemptions(env, status="pending", limit=30):
 
 
 async def create_redemption(env, user_id, reward_id, reward_name, points, event_id):
-    balance = await get_balance(env, user_id)
-    pending = await first(
-        env,
-        "SELECT COALESCE(SUM(points),0) AS reserved FROM redemptions WHERE user_id=? AND status='pending'",
-        int(user_id),
-    )
-    available = balance - int((pending or {}).get("reserved", 0))
-    if available < int(points):
-        raise ValueError(f"امتیاز قابل استفاده کافی نیست؛ موجودی قابل استفاده: {max(0, available)}")
+    # The balance check and reservation happen in one SQL statement so two
+    # concurrent requests cannot reserve the same points twice.
     await run(
         env,
         """INSERT OR IGNORE INTO redemptions
            (user_id,reward_id,reward_name,points,status,created_at,event_id)
-           VALUES(?,?,?,?, 'pending',?,?)""",
+           SELECT ?,?,?,?,'pending',?,?
+           WHERE
+             (SELECT COALESCE(SUM(points),0) FROM transactions WHERE user_id=?)
+             - (SELECT COALESCE(SUM(points),0) FROM redemptions
+                WHERE user_id=? AND status='pending') >= ?""",
         int(user_id), str(reward_id), str(reward_name), int(points), now(), str(event_id),
+        int(user_id), int(user_id), int(points),
     )
     row = await first(env, "SELECT id,status FROM redemptions WHERE event_id=? LIMIT 1", str(event_id))
+    if not row:
+        raise ValueError("امتیاز قابل استفاده برای این جایزه کافی نیست.")
     return row
 
 
@@ -288,32 +288,31 @@ async def checkout(env, user_id, event_id):
 
 
 async def claim_update(env, update_id):
-    await run(
+    inserted = await run(
         env,
         "INSERT OR IGNORE INTO processed_updates(update_id,status,updated_at) VALUES(?,'processing',?)",
         int(update_id), now(),
     )
+    changes = int((inserted or {}).get("meta", {}).get("changes", 0))
+    if changes == 1:
+        return True
     row = await first(env, "SELECT status,updated_at FROM processed_updates WHERE update_id=? LIMIT 1", int(update_id))
-    if not row:
+    if not row or row["status"] == "completed":
         return False
-    if row["status"] == "completed":
-        return False
-    # Recover a claim left behind by a crashed isolate after five minutes.
     stale = await first(
         env,
-        """SELECT CASE WHEN datetime(?) < datetime('now','-5 minutes') THEN 1 ELSE 0 END AS stale""",
+        "SELECT CASE WHEN datetime(?) < datetime('now','-5 minutes') THEN 1 ELSE 0 END AS stale",
         row["updated_at"],
     )
-    if int((stale or {}).get("stale", 0)) == 1:
-        await run(
-            env,
-            "UPDATE processed_updates SET status='processing',updated_at=? WHERE update_id=? AND status='processing'",
-            now(), int(update_id),
-        )
-        return True
-    # A newly inserted row is also processing; distinguish it by its timestamp.
-    # A row created in this request has the same timestamp as now().
-    return True
+    if int((stale or {}).get("stale", 0)) != 1:
+        return False
+    result = await run(
+        env,
+        """UPDATE processed_updates SET status='processing',updated_at=?
+           WHERE update_id=? AND status='processing' AND updated_at=?""",
+        now(), int(update_id), row["updated_at"],
+    )
+    return int((result or {}).get("meta", {}).get("changes", 0)) == 1
 
 
 async def complete_update(env, update_id):
