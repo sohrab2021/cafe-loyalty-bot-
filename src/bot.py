@@ -1,5 +1,9 @@
 """Telegram update handlers for the Cloudflare Worker runtime."""
 from edgebot import Bot, Context, InlineKeyboard
+import asyncio
+import csv
+import io
+from .telegram_api import send_text as telegram_send_text
 from . import db
 from .domain import CAFE_MENU, REWARDS, parse_addpoints, get_product, format_toman
 from .i18n import get_message
@@ -134,6 +138,143 @@ def build_bot(token):
             return
         row = await db.first(ctx.env, "SELECT COUNT(*) AS n FROM members")
         await ctx.reply(f"👥 تعداد اعضای ثبت‌شده: {int(row['n'])}")
+
+
+    @bot.on_command("/customer")
+    async def customer(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        parts = (ctx.text or "").split()
+        if len(parts) != 2 or not parts[1].isdigit():
+            await ctx.reply("روش استفاده: /customer USER_ID")
+            return
+        profile = await db.get_customer_profile(ctx.env, int(parts[1]))
+        if not profile:
+            await ctx.reply("مشتری پیدا نشد.")
+            return
+        username = "@" + profile["username"] if profile.get("username") else "ندارد"
+        lines = [
+            "👤 پروفایل مشتری", f"شناسه: {profile['user_id']}",
+            f"نام: {profile.get('first_name') or 'ثبت نشده'}",
+            f"نام کاربری: {username}", f"عضویت: {profile.get('joined_at')}",
+            f"⭐ موجودی: {profile['balance']}", "", "📜 تراکنش‌ها:",
+        ]
+        lines.extend(f"• {int(x['points']):+d} | {x.get('note') or 'بدون توضیح'}" for x in profile["transactions"])
+        lines.extend(["", "🎁 جوایز:"])
+        lines.extend(f"• {x['reward_name']} | {x['points']} | {x['status']}" for x in profile["redemptions"])
+        lines.extend(["", "📝 یادداشت‌ها:"])
+        lines.extend(f"• {x['created_at']}: {x['note']}" for x in profile["notes"])
+        await ctx.reply("\n".join(lines)[:3900])
+
+    @bot.on_command("/note")
+    async def note(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        parts = (ctx.text or "").split(maxsplit=2)
+        if len(parts) < 3 or not parts[1].isdigit() or not parts[2].strip():
+            await ctx.reply("روش استفاده: /note USER_ID متن یادداشت")
+            return
+        try:
+            await db.add_customer_note(ctx.env, int(parts[1]), _uid(ctx), parts[2])
+            await ctx.reply("✅ یادداشت مشتری ثبت شد.")
+        except ValueError as exc:
+            await ctx.reply(str(exc))
+
+    @bot.on_command("/top")
+    async def top_members(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        rows = await db.get_top_members(ctx.env, 10)
+        lines = ["⭐ ۱۰ مشتری با بیشترین امتیاز"]
+        lines.extend(f"• {r['first_name'] or 'بدون نام'} | @{r['username'] or 'ندارد'} | {r['user_id']} | {r['balance']} امتیاز" for r in rows)
+        await ctx.reply("\n".join(lines)[:3900])
+
+    @bot.on_command("/inactive")
+    async def inactive_members(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        rows = await db.get_inactive_members(ctx.env, 30, 20)
+        lines = ["💤 مشتریان بدون تراکنش امتیاز در ۳۰ روز اخیر"]
+        lines.extend(f"• {r['first_name'] or 'بدون نام'} | {r['user_id']} | {r['balance']} امتیاز" for r in rows)
+        lines.append("این معیار، آخرین خرید واقعی را نشان نمی‌دهد؛ فقط نبود تراکنش امتیاز را می‌سنجد.")
+        await ctx.reply("\n".join(lines)[:3900])
+
+    @bot.on_command("/exportcsv")
+    async def export_csv(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        parts = (ctx.text or "").split()
+        offset = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        rows = await db.export_members(ctx.env, 100)
+        if not rows:
+            await ctx.reply("هنوز عضوی ثبت نشده است.")
+            return
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(["telegram_user_id", "first_name", "username", "joined_at", "points_balance"])
+        for row in rows[offset:offset + 35]:
+            writer.writerow([row["user_id"], row["first_name"], row["username"], row["joined_at"], row["points_balance"]])
+        await ctx.reply(f"خروجی CSV؛ رکوردهای {offset + 1} تا {min(offset + 35, len(rows))} از حداکثر ۱۰۰ عضو:\n{buffer.getvalue()[:3500]}")
+        if offset + 35 < min(len(rows), 100):
+            await ctx.reply(f"برای بخش بعدی: /exportcsv {offset + 35}")
+
+    @bot.on_command("/broadcast")
+    async def broadcast(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        parts = (ctx.text or "").split(maxsplit=1)
+        if len(parts) < 2 or not parts[1].strip():
+            await ctx.reply("روش استفاده: /broadcast متن پیام\nبرای لغو: /cancelbroadcast")
+            return
+        await db.set_session(ctx.env, _uid(ctx), "broadcast_draft", {"text": parts[1][:3500]})
+        await ctx.reply("📣 پیش‌نمایش پیام:\n\n" + parts[1][:2800] + "\n\nبرای ارسال، /confirmbroadcast را بفرست. برای لغو، /cancelbroadcast.")
+
+    @bot.on_command("/confirmbroadcast")
+    async def confirm_broadcast(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        session = await db.get_session(ctx.env, _uid(ctx))
+        if not session or session.get("state") != "broadcast_draft":
+            await ctx.reply("پیش‌نویس فعالی وجود ندارد. ابتدا /broadcast متن را بفرست.")
+            return
+        parts = (ctx.text or "").split()
+        offset = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
+        recipients = await db.list_members(ctx.env, 40, offset)
+        total = await db.get_member_count(ctx.env)
+        if not recipients:
+            await ctx.reply("گیرنده دیگری باقی نمانده است.")
+            await db.clear_session(ctx.env, _uid(ctx))
+            return
+        await ctx.reply(f"ارسال بخش {offset // 40 + 1}؛ {len(recipients)} گیرنده از {total}.")
+        sent = failed = 0
+        for recipient in recipients:
+            try:
+                await telegram_send_text(ctx.env.BOT_TOKEN, recipient["user_id"], session["payload"]["text"])
+                sent += 1
+            except Exception:
+                failed += 1
+            await asyncio.sleep(0.04)
+        next_offset = offset + len(recipients)
+        if next_offset < total:
+            await ctx.reply(f"بخش تمام شد. موفق: {sent} | ناموفق: {failed}\nبرای ادامه: /confirmbroadcast {next_offset}\nبرای لغو: /cancelbroadcast")
+        else:
+            await ctx.reply(f"ارسال تمام شد. موفق: {sent} | ناموفق: {failed}")
+            await db.clear_session(ctx.env, _uid(ctx))
+
+    @bot.on_command("/cancelbroadcast")
+    async def cancel_broadcast(ctx: Context):
+        if not _admin(ctx):
+            await ctx.reply("دسترسی مدیر لازم است.")
+            return
+        await db.clear_session(ctx.env, _uid(ctx))
+        await ctx.reply("ارسال همگانی لغو شد و پیش‌نویس پاک شد.")
 
     @bot.on_command("/pending")
     async def pending(ctx: Context):
