@@ -3,6 +3,7 @@ from cart_core import (
     change_quantity, remove_item, clear_cart, checkout, format_toman,
 )
 from pathlib import Path
+from i18n import t, SUPPORTED_LANGS, LANGUAGE_NAMES
 import socket
 
 _original_getaddrinfo = socket.getaddrinfo
@@ -33,7 +34,7 @@ from telegram.ext import (
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
 ADMIN_ID_RAW = os.getenv("ADMIN_ID", "").strip()
 ADMIN_ID = int(ADMIN_ID_RAW) if ADMIN_ID_RAW.isdigit() else None
-DB_PATH = os.getenv("DB_PATH", "cafe_club.sqlite3")
+DB_PATH = os.getenv("DB_PATH", "data/loyalty.db")
 
 logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
@@ -49,6 +50,7 @@ REWARDS = {
 }
 
 def db():
+    Path(DB_PATH).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
@@ -85,6 +87,13 @@ def init_db():
             )
         """)
         conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_settings (
+                user_id INTEGER PRIMARY KEY,
+                language TEXT NOT NULL DEFAULT 'fa',
+                updated_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("""
             CREATE TABLE IF NOT EXISTS customer_notes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
@@ -107,6 +116,38 @@ def get_balance(user_id):
 
 def is_admin(user_id):
     return ADMIN_ID is not None and user_id == ADMIN_ID
+
+def get_language(user_id):
+    with db() as conn:
+        row = conn.execute("SELECT language FROM user_settings WHERE user_id=?", (user_id,)).fetchone()
+    return row["language"] if row and row["language"] in SUPPORTED_LANGS else os.getenv("DEFAULT_LANG", "fa")
+
+def set_language(user_id, language):
+    if language not in SUPPORTED_LANGS:
+        raise ValueError("Unsupported language")
+    with db() as conn:
+        conn.execute("""
+            INSERT INTO user_settings(user_id, language, updated_at) VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET language=excluded.language, updated_at=excluded.updated_at
+        """, (user_id, language, now()))
+
+async def language_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    lang = get_language(update.effective_user.id)
+    keyboard = [[InlineKeyboardButton(LANGUAGE_NAMES[code], callback_data=f"lang:{code}")]
+                for code in SUPPORTED_LANGS]
+    await update.effective_message.reply_text(
+        t("choose_language", lang), reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+async def language_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    code = query.data.split(":", 1)[1]
+    if code not in SUPPORTED_LANGS:
+        await query.answer("Invalid language", show_alert=True)
+        return
+    set_language(query.from_user.id, code)
+    await query.answer()
+    await query.message.reply_text(t("language_changed", code))
 
 
 
@@ -336,7 +377,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 first_name=excluded.first_name,
                 username=excluded.username
         """, (user.id, user.first_name or "", user.username or "", now()))
+    lang = get_language(user.id)
     keyboard = [
+        [InlineKeyboardButton("🌐 Language / زبان", callback_data="lang:menu")],
         [InlineKeyboardButton("🍔 غذا و ساندویچ", callback_data="menu:food"),
          InlineKeyboardButton("🍕 پیتزا", callback_data="menu:pizza")],
         [InlineKeyboardButton("☕ قهوه و گرم", callback_data="menu:hot"),
@@ -356,15 +399,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("👥 مدیریت مشتریان", callback_data="crm:home")
         ])
     await update.message.reply_text(
-        f"👑 کافه King\n"
-        f"سلام {user.first_name or 'رفیق'}! خوش اومدی 🌟\n\n"
-        "🍔 غذاهای خوشمزه و نوشیدنی‌های متنوع\n"
-        "━━━━━━━━━━━━━━\n"
-        "📞 تماس: 09105750633 — سهرابی\n"
-        "📍 آدرس: آبدانان، نبش چهارراه پانزده خرداد شمالی\n"
-        "━━━━━━━━━━━━━━\n"
-        "🎁 از منوی زیر محصولات، امتیازها و جوایزت رو ببین.\n"
-        "✨ عضویت در باشگاه مشتریان رایگانه.",
+        t("welcome", lang, name=user.first_name or "دوست"),
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
 
@@ -376,17 +411,18 @@ async def myid(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def points(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
-    await update.effective_message.reply_text(f"⭐ امتیاز فعلی شما: {get_balance(uid)}")
+    await update.effective_message.reply_text(t("points_balance", get_language(uid), points=get_balance(uid)))
 
 async def rewards(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
     balance = get_balance(uid)
-    rows = ["🎁 جوایز باشگاه", f"امتیاز شما: {balance}", ""]
+    lang = get_language(uid)
+    rows = [t("rewards_list", lang), t("points_balance", lang, points=balance), ""]
     keyboard = []
     for rid, reward in REWARDS.items():
         rows.append(f"{rid}. {reward['name']} — {reward['points']} امتیاز")
         keyboard.append([InlineKeyboardButton(
-            f"درخواست {reward['name']}", callback_data=f"redeem:{rid}"
+            t("request_reward", lang, reward=reward["name"]), callback_data=f"redeem:{rid}"
         )])
     rows += ["", "درخواست جایزه برای مدیر ارسال می‌شود؛ تحویل جایزه پس از تأیید مدیر است."]
     await update.effective_message.reply_text(
@@ -401,24 +437,16 @@ async def history(update: Update, context: ContextTypes.DEFAULT_TYPE):
             (uid,),
         ).fetchall()
     if not rows:
-        await update.effective_message.reply_text("هنوز تراکنش امتیازی ثبت نشده. بعد از خرید، از صندوق‌دار بخواه امتیازت رو ثبت کنه.")
+        await update.effective_message.reply_text(t("history_empty", get_language(uid)))
         return
-    lines = ["📜 آخرین تراکنش‌های امتیاز:"]
+    lines = [t("history_title", get_language(uid))]
     for row in rows:
         sign = "+" if row["points"] > 0 else ""
         lines.append(f"{sign}{row['points']} امتیاز — {row['note'] or 'بدون توضیح'}")
     await update.effective_message.reply_text("\n".join(lines))
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    text = (
-        "راهنمای باشگاه 🍔\n"
-        "/start — منوی اصلی و عضویت\n"
-        "/points — مشاهده امتیاز\n"
-        "/rewards — جوایز و درخواست جایزه\n"
-        "/history — سابقه امتیاز\n"
-        "/myid — شناسه تلگرام\n\n"
-        "ثبت امتیاز خرید در این نسخه توسط مدیر انجام می‌شود."
-    )
+    text = t("help_customer", get_language(update.effective_user.id))
     if is_admin(update.effective_user.id):
         text += (
             "\n\nفرمان‌های مدیر:\n"
@@ -1218,6 +1246,7 @@ def main():
     app.add_handler(CommandHandler("crm", crm_home))
     app.add_handler(CommandHandler("cancel", crm_cancel))
     app.add_handler(CommandHandler("myid", myid))
+    app.add_handler(CommandHandler("language", language_command))
     app.add_handler(CommandHandler("points", points))
     app.add_handler(CommandHandler("rewards", rewards))
     app.add_handler(CommandHandler("history", history))
@@ -1234,6 +1263,8 @@ def main():
         broadcast_button, pattern=r"^broadcast:(start|confirm|cancel)$"
     ))
     app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, combined_message_handler))
+    app.add_handler(CallbackQueryHandler(language_callback, pattern=r"^lang:(fa|en|ar|ru|zh|es|fr|de|tr|hi)$"))
+    app.add_handler(CallbackQueryHandler(lambda update, context: language_command(update, context), pattern=r"^lang:menu$"))
     app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
     app.add_handler(CallbackQueryHandler(invite_callback, pattern=r"^invite$"))
