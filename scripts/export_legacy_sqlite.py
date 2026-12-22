@@ -42,7 +42,7 @@ def main():
     source.row_factory = sqlite3.Row
     output = ["-- Generated locally from the legacy SQLite database.",
               "-- Contains personal customer data. Keep this file private.",
-              "PRAGMA foreign_keys=ON;"]
+              "-- D1 enforces foreign keys; rows are emitted parent-first."]
 
     for table, target_columns in TABLES.items():
         exists = source.execute(
