@@ -9,5 +9,17 @@
   "language_changed": "✅ 语言已更新。",
   "request_reward": "申请 {reward}",
   "admin_only": "此命令仅供会员计划管理员使用。",
-  "invalid_user_id": "用户 ID 无效。"
+  "invalid_user_id": "用户 ID 无效。",
+  "menu_food": "🍔 食物和三明治",
+  "menu_pizza": "🍕 披萨",
+  "menu_hot": "☕ 咖啡和热饮",
+  "menu_cold": "🥤 冷饮",
+  "menu_points": "⭐ 我的积分",
+  "menu_rewards": "🎁 奖励",
+  "menu_history": "📜 积分记录",
+  "menu_myid": "🆔 我的 ID",
+  "menu_invite": "📲 邀请朋友",
+  "menu_cart": "🛒 购物车",
+  "menu_language": "🌐 更改语言",
+  "menu_choose": "请选择类别："
 }
