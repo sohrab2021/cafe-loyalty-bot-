@@ -60,11 +60,10 @@ def build_bot(token):
     @bot.on_command("/start")
     async def start(ctx: Context):
         user = ctx.from_user or {}
-        await db.ensure_member(ctx.env, _uid(ctx), user.get("first_name", ""), user.get("username", ""))
+        member = await db.ensure_member(ctx.env, _uid(ctx), user.get("first_name", ""), user.get("username", ""))
+        lang = member.get("language", "fa")
         await ctx.reply(
-            f"👑 کافه King\nسلام {_name(ctx)}! خوش اومدی 🌟\n\n"
-            "🍔 غذا و نوشیدنی | ⭐ باشگاه مشتریان | 🎁 جوایز\n"
-            "عضویت در باشگاه رایگانه.",
+            get_message("welcome", lang, name=_name(ctx)),
             reply_markup=main_menu(_admin(ctx)),
         )
 
