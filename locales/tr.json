@@ -1,0 +1,13 @@
+{
+  "welcome": "👑 King Kafe\nMerhaba {name}! Hoş geldin 🌟\nAşağıdaki menüden ürünleri, puanları ve ödülleri incele.\nSadakat kulübüne katılmak ücretsizdir.",
+  "points_balance": "⭐ Güncel puanınız: {points}",
+  "rewards_list": "🎁 Kulüp ödülleri",
+  "history_empty": "Henüz puan işlemi yok.",
+  "history_title": "📜 Son puan işlemleri:",
+  "help_customer": "Sadakat kulübü yardımı 🍔\n/start — Ana menü ve kayıt\n/points — Puanları gör\n/rewards — Ödüller\n/history — Puan geçmişi\n/myid — Telegram kimliği\n/language — Dili değiştir\nBu sürümde alışveriş puanları yönetici tarafından eklenir.",
+  "choose_language": "🌐 Dilinizi seçin:",
+  "language_changed": "✅ Dil başarıyla güncellendi.",
+  "request_reward": "{reward} talep et",
+  "admin_only": "Bu komut yalnızca kulüp yöneticilerine açıktır.",
+  "invalid_user_id": "Geçersiz kullanıcı kimliği."
+}
