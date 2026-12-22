@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local Wrangler testing. Never commit .dev.vars.
+BOT_TOKEN=replace_with_botfather_token
+ADMIN_ID=replace_with_numeric_telegram_admin_id
+WEBHOOK_TOKEN=replace_with_long_random_webhook_secret
