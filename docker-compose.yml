@@ -1,0 +1,19 @@
+services:
+  bot:
+    build: .
+    image: cafe-loyalty-bot:local
+    container_name: cafe-loyalty-bot
+    restart: unless-stopped
+    env_file:
+      - .env
+    user: "${BOT_UID:-1000}:${BOT_GID:-1000}"
+    volumes:
+      - ./data:/app/data
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

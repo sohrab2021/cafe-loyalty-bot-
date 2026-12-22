@@ -60,7 +60,9 @@ def format_toman(amount):
 
 
 def connect(db_path):
-    conn = sqlite3.connect(str(db_path), timeout=10)
+    path = Path(db_path).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
