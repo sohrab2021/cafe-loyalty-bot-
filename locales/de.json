@@ -1,0 +1,13 @@
+{
+  "welcome": "👑 King Café\nHallo {name}! Willkommen 🌟\nEntdecke Produkte, Punkte und Prämien über das Menü.\nDie Teilnahme am Treueprogramm ist kostenlos.",
+  "points_balance": "⭐ Dein aktueller Punktestand: {points}",
+  "rewards_list": "🎁 Prämien des Clubs",
+  "history_empty": "Noch keine Punktebuchungen vorhanden.",
+  "history_title": "📜 Letzte Punktebuchungen:",
+  "help_customer": "Hilfe zum Treueprogramm 🍔\n/start — Hauptmenü und Registrierung\n/points — Punkte anzeigen\n/rewards — Prämien\n/history — Punkteverlauf\n/myid — Telegram-ID\n/language — Sprache ändern\nIn dieser Version trägt der Administrator die Einkaufspunkte ein.",
+  "choose_language": "🌐 Sprache auswählen:",
+  "language_changed": "✅ Sprache erfolgreich geändert.",
+  "request_reward": "{reward} anfordern",
+  "admin_only": "Dieser Befehl ist nur für Club-Administratoren verfügbar.",
+  "invalid_user_id": "Ungültige Benutzer-ID."
+}
