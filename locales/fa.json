@@ -9,5 +9,17 @@
   "language_changed": "✅ زبان با موفقیت تغییر کرد.",
   "request_reward": "درخواست {reward}",
   "admin_only": "این فرمان فقط برای مدیر باشگاه فعال است.",
-  "invalid_user_id": "شناسه کاربر معتبر نیست."
+  "invalid_user_id": "شناسه کاربر معتبر نیست.",
+  "menu_food": "🍔 غذا و ساندویچ",
+  "menu_pizza": "🍕 پیتزا",
+  "menu_hot": "☕ قهوه و نوشیدنی گرم",
+  "menu_cold": "🥤 نوشیدنی خنک",
+  "menu_points": "⭐ امتیاز من",
+  "menu_rewards": "🎁 جوایز",
+  "menu_history": "📜 سابقه امتیاز",
+  "menu_myid": "🆔 شناسه من",
+  "menu_invite": "📲 دعوت دوستان",
+  "menu_cart": "🛒 سبد خرید",
+  "menu_language": "🌐 تغییر زبان",
+  "menu_choose": "یک دسته را انتخاب کن:"
 }
