@@ -1,0 +1,13 @@
+{
+  "welcome": "👑 Café King\n¡Hola, {name}! Te damos la bienvenida 🌟\nConsulta productos, puntos y recompensas en el menú.\nUnirse al programa de fidelidad es gratis.",
+  "points_balance": "⭐ Tus puntos actuales: {points}",
+  "rewards_list": "🎁 Recompensas del club",
+  "history_empty": "Todavía no hay movimientos de puntos.",
+  "history_title": "📜 Movimientos recientes de puntos:",
+  "help_customer": "Ayuda del club de fidelidad 🍔\n/start — Menú principal y registro\n/points — Consultar puntos\n/rewards — Recompensas\n/history — Historial de puntos\n/myid — ID de Telegram\n/language — Cambiar idioma\nEn esta versión, el administrador añade los puntos de compra.",
+  "choose_language": "🌐 Elige tu idioma:",
+  "language_changed": "✅ Idioma actualizado correctamente.",
+  "request_reward": "Solicitar {reward}",
+  "admin_only": "Este comando es solo para administradores del club.",
+  "invalid_user_id": "El ID de usuario no es válido."
+}
