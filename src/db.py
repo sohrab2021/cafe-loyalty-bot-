@@ -123,45 +123,45 @@ async def decide_redemption(env, redemption_id, admin_id, approve):
         return {"changed": False, "reason": "missing_or_decided", "row": row}
 
     if approve:
-        balance = await get_balance(env, row["user_id"])
-        reserved = await first(
-            env,
-            """SELECT COALESCE(SUM(points),0) AS reserved FROM redemptions
-               WHERE user_id=? AND status='pending' AND id<>?""",
-            int(row["user_id"]), int(redemption_id),
-        )
-        available = balance - int((reserved or {}).get("reserved", 0))
-        if available < int(row["points"]):
-            approve = False
-            status = "rejected"
-            reason = "insufficient_points"
-        else:
-            status = "approved"
-            reason = "ok"
-    else:
-        status = "rejected"
-        reason = "ok"
+        update_stmt = env.DB.prepare(
+            """UPDATE redemptions SET status='approved', decided_at=?, decided_by=?
+               WHERE id=? AND status='pending'
+               AND (SELECT COALESCE(SUM(points),0) FROM transactions
+                    WHERE user_id=redemptions.user_id)
+                 - (SELECT COALESCE(SUM(points),0) FROM redemptions
+                    WHERE user_id=redemptions.user_id AND status='pending'
+                      AND id<>redemptions.id) >= redemptions.points"""
+        ).bind(now(), int(admin_id), int(redemption_id))
+        ledger_stmt = env.DB.prepare(
+            """INSERT OR IGNORE INTO transactions
+               (user_id,points,note,created_at,admin_id,event_id)
+               SELECT user_id, ?, ?, ?, ?, ? FROM redemptions
+               WHERE id=? AND status='approved'"""
+        ).bind(-int(row["points"]), f"مصرف جایزه: {row['reward_name']} (درخواست {redemption_id})",
+               now(), int(admin_id), f"redemption:{int(redemption_id)}:approved", int(redemption_id))
+        results = await env.DB.batch([update_stmt, ledger_stmt])
+        meta = to_py(results[0]).get("meta", {}) if results else {}
+        changed = int(meta.get("changes", 0)) == 1
+        latest = await first(env, "SELECT * FROM redemptions WHERE id=? LIMIT 1", int(redemption_id))
+        if not changed and latest and latest["status"] == "pending":
+            await run(
+                env,
+                "UPDATE redemptions SET status='rejected',decided_at=?,decided_by=? WHERE id=? AND status='pending'",
+                now(), int(admin_id), int(redemption_id),
+            )
+            latest = await first(env, "SELECT * FROM redemptions WHERE id=? LIMIT 1", int(redemption_id))
+            return {"changed": bool(latest and latest["status"] == "rejected"),
+                    "reason": "insufficient_points", "row": latest}
+        return {"changed": changed, "reason": "ok", "row": latest}
 
-    event_id = f"redemption:{int(redemption_id)}:{status}"
-    # D1 batch is atomic. The guarded UPDATE makes repeated decisions harmless;
-    # the ledger insert is also protected by a UNIQUE event_id.
-    update_stmt = env.DB.prepare(
-        """UPDATE redemptions SET status=?, decided_at=?, decided_by=?
-           WHERE id=? AND status='pending'"""
-    ).bind(status, now(), int(admin_id), int(redemption_id))
-    ledger_stmt = env.DB.prepare(
-        """INSERT OR IGNORE INTO transactions
-           (user_id,points,note,created_at,admin_id,event_id)
-           SELECT user_id, ?, ?, ?, ?, ?
-           FROM redemptions WHERE id=? AND status='approved'"""
-    ).bind(-int(row["points"]), f"مصرف جایزه: {row['reward_name']} (درخواست {redemption_id})",
-           now(), int(admin_id), event_id, int(redemption_id))
-    results = await env.DB.batch([update_stmt, ledger_stmt])
-    meta = to_py(results[0]).get("meta", {}) if results else {}
-    changed = int(meta.get("changes", 0)) == 1
+    result = await run(
+        env,
+        "UPDATE redemptions SET status='rejected',decided_at=?,decided_by=? WHERE id=? AND status='pending'",
+        now(), int(admin_id), int(redemption_id),
+    )
     latest = await first(env, "SELECT * FROM redemptions WHERE id=? LIMIT 1", int(redemption_id))
-    return {"changed": changed, "reason": reason, "row": latest}
-
+    return {"changed": int((result or {}).get("meta", {}).get("changes", 0)) == 1,
+            "reason": "ok", "row": latest}
 
 async def add_customer_note(env, user_id, admin_id, note):
     if not await get_user(env, user_id):
