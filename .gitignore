@@ -17,3 +17,6 @@ test_members/
 *.backup_*
 *.before_transfer
 bot.py.backup*
+
+# Persistent local database and generated exports
+data/
