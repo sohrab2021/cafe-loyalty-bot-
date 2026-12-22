@@ -9,5 +9,17 @@
   "language_changed": "✅ تم تحديث اللغة بنجاح.",
   "request_reward": "طلب {reward}",
   "admin_only": "هذا الأمر مخصص لمديري النادي فقط.",
-  "invalid_user_id": "معرّف المستخدم غير صالح."
+  "invalid_user_id": "معرّف المستخدم غير صالح.",
+  "menu_food": "🍔 الطعام والسندويشات",
+  "menu_pizza": "🍕 البيتزا",
+  "menu_hot": "☕ القهوة والمشروبات الساخنة",
+  "menu_cold": "🥤 المشروبات الباردة",
+  "menu_points": "⭐ نقاطي",
+  "menu_rewards": "🎁 المكافآت",
+  "menu_history": "📜 سجل النقاط",
+  "menu_myid": "🆔 معرّفي",
+  "menu_invite": "📲 دعوة الأصدقاء",
+  "menu_cart": "🛒 سلة التسوق",
+  "menu_language": "🌐 تغيير اللغة",
+  "menu_choose": "اختر فئة:"
 }
