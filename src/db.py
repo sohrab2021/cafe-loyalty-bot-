@@ -1,0 +1,287 @@
+"""Async D1 data access. No local files or sqlite3 are used in Workers."""
+from datetime import datetime, timezone
+from edgebot.ffi import to_py
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _rows(result):
+    value = to_py(result)
+    if isinstance(value, dict):
+        return value.get("results", [])
+    return []
+
+
+async def run(env, sql, *params):
+    statement = env.DB.prepare(sql)
+    if params:
+        statement = statement.bind(*params)
+    return to_py(await statement.run())
+
+
+async def first(env, sql, *params):
+    statement = env.DB.prepare(sql)
+    if params:
+        statement = statement.bind(*params)
+    value = await statement.first()
+    return to_py(value) if value is not None else None
+
+
+async def all_rows(env, sql, *params):
+    statement = env.DB.prepare(sql)
+    if params:
+        statement = statement.bind(*params)
+    return _rows(await statement.all())
+
+
+async def ensure_member(env, user_id, first_name="", username=""):
+    await run(
+        env,
+        """INSERT INTO members(user_id, first_name, username, joined_at)
+           VALUES(?,?,?,?)
+           ON CONFLICT(user_id) DO UPDATE SET
+             first_name=excluded.first_name, username=excluded.username""",
+        int(user_id), first_name or "", username or "", now(),
+    )
+    return await get_user(env, user_id)
+
+
+async def get_user(env, user_id):
+    return await first(env, "SELECT * FROM members WHERE user_id=? LIMIT 1", int(user_id))
+
+
+async def get_balance(env, user_id):
+    row = await first(
+        env, "SELECT COALESCE(SUM(points),0) AS balance FROM transactions WHERE user_id=?",
+        int(user_id),
+    )
+    return int(row["balance"] if row else 0)
+
+
+async def get_transactions(env, user_id, limit=10):
+    limit = max(1, min(int(limit), 50))
+    return await all_rows(
+        env,
+        f"SELECT points,note,created_at FROM transactions WHERE user_id=? ORDER BY id DESC LIMIT {limit}",
+        int(user_id),
+    )
+
+
+async def add_points(env, user_id, amount, note, admin_id, event_id):
+    if int(amount) == 0:
+        raise ValueError("مقدار امتیاز نمی‌تواند صفر باشد.")
+    member = await get_user(env, user_id)
+    if not member:
+        raise ValueError("مشتری عضو باشگاه نیست؛ ابتدا باید /start را اجرا کند.")
+    result = await run(
+        env,
+        """INSERT OR IGNORE INTO transactions
+           (user_id,points,note,created_at,admin_id,event_id)
+           VALUES(?,?,?,?,?,?)""",
+        int(user_id), int(amount), str(note)[:500], now(), int(admin_id), str(event_id),
+    )
+    inserted = int((result or {}).get("meta", {}).get("changes", 0)) == 1
+    return {"inserted": inserted, "balance": await get_balance(env, user_id)}
+
+
+async def get_redemptions(env, status="pending", limit=30):
+    limit = max(1, min(int(limit), 100))
+    return await all_rows(
+        env,
+        f"""SELECT id,user_id,reward_name,points,status,created_at
+            FROM redemptions WHERE status=? ORDER BY id LIMIT {limit}""",
+        status,
+    )
+
+
+async def create_redemption(env, user_id, reward_id, reward_name, points, event_id):
+    balance = await get_balance(env, user_id)
+    pending = await first(
+        env,
+        "SELECT COALESCE(SUM(points),0) AS reserved FROM redemptions WHERE user_id=? AND status='pending'",
+        int(user_id),
+    )
+    available = balance - int((pending or {}).get("reserved", 0))
+    if available < int(points):
+        raise ValueError(f"امتیاز قابل استفاده کافی نیست؛ موجودی قابل استفاده: {max(0, available)}")
+    await run(
+        env,
+        """INSERT OR IGNORE INTO redemptions
+           (user_id,reward_id,reward_name,points,status,created_at,event_id)
+           VALUES(?,?,?,?, 'pending',?,?)""",
+        int(user_id), str(reward_id), str(reward_name), int(points), now(), str(event_id),
+    )
+    row = await first(env, "SELECT id,status FROM redemptions WHERE event_id=? LIMIT 1", str(event_id))
+    return row
+
+
+async def decide_redemption(env, redemption_id, admin_id, approve):
+    row = await first(env, "SELECT * FROM redemptions WHERE id=? LIMIT 1", int(redemption_id))
+    if not row or row["status"] != "pending":
+        return {"changed": False, "reason": "missing_or_decided", "row": row}
+
+    if approve:
+        balance = await get_balance(env, row["user_id"])
+        reserved = await first(
+            env,
+            """SELECT COALESCE(SUM(points),0) AS reserved FROM redemptions
+               WHERE user_id=? AND status='pending' AND id<>?""",
+            int(row["user_id"]), int(redemption_id),
+        )
+        available = balance - int((reserved or {}).get("reserved", 0))
+        if available < int(row["points"]):
+            approve = False
+            status = "rejected"
+            reason = "insufficient_points"
+        else:
+            status = "approved"
+            reason = "ok"
+    else:
+        status = "rejected"
+        reason = "ok"
+
+    event_id = f"redemption:{int(redemption_id)}:{status}"
+    # D1 batch is atomic. The guarded UPDATE makes repeated decisions harmless;
+    # the ledger insert is also protected by a UNIQUE event_id.
+    update_stmt = env.DB.prepare(
+        """UPDATE redemptions SET status=?, decided_at=?, decided_by=?
+           WHERE id=? AND status='pending'"""
+    ).bind(status, now(), int(admin_id), int(redemption_id))
+    ledger_stmt = env.DB.prepare(
+        """INSERT OR IGNORE INTO transactions
+           (user_id,points,note,created_at,admin_id,event_id)
+           SELECT user_id, ?, ?, ?, ?, ?
+           FROM redemptions WHERE id=? AND status='approved'"""
+    ).bind(-int(row["points"]), f"مصرف جایزه: {row['reward_name']} (درخواست {redemption_id})",
+           now(), int(admin_id), event_id, int(redemption_id))
+    results = await env.DB.batch([update_stmt, ledger_stmt])
+    meta = to_py(results[0]).get("meta", {}) if results else {}
+    changed = int(meta.get("changes", 0)) == 1
+    latest = await first(env, "SELECT * FROM redemptions WHERE id=? LIMIT 1", int(redemption_id))
+    return {"changed": changed, "reason": reason, "row": latest}
+
+
+async def add_customer_note(env, user_id, admin_id, note):
+    if not await get_user(env, user_id):
+        raise ValueError("مشتری پیدا نشد.")
+    await run(
+        env,
+        "INSERT INTO customer_notes(user_id,admin_id,note,created_at) VALUES(?,?,?,?)",
+        int(user_id), int(admin_id), str(note)[:2000], now(),
+    )
+
+
+async def get_customer_profile(env, user_id):
+    member = await get_user(env, user_id)
+    if not member:
+        return None
+    member["balance"] = await get_balance(env, user_id)
+    member["transactions"] = await get_transactions(env, user_id, 8)
+    member["redemptions"] = await all_rows(
+        env, "SELECT reward_name,points,status,created_at FROM redemptions WHERE user_id=? ORDER BY id DESC LIMIT 5",
+        int(user_id),
+    )
+    member["notes"] = await all_rows(
+        env, "SELECT note,created_at FROM customer_notes WHERE user_id=? ORDER BY id DESC LIMIT 5",
+        int(user_id),
+    )
+    return member
+
+
+async def set_session(env, user_id, state, payload=None):
+    import json
+    await run(
+        env,
+        """INSERT INTO user_sessions(user_id,state,payload,updated_at) VALUES(?,?,?,?)
+           ON CONFLICT(user_id) DO UPDATE SET state=excluded.state,
+           payload=excluded.payload,updated_at=excluded.updated_at""",
+        int(user_id), str(state), json.dumps(payload or {}, ensure_ascii=False), now(),
+    )
+
+
+async def get_session(env, user_id):
+    import json
+    row = await first(env, "SELECT state,payload FROM user_sessions WHERE user_id=? LIMIT 1", int(user_id))
+    if not row:
+        return None
+    try:
+        row["payload"] = json.loads(row.get("payload") or "{}")
+    except (TypeError, ValueError):
+        row["payload"] = {}
+    return row
+
+
+async def clear_session(env, user_id):
+    await run(env, "DELETE FROM user_sessions WHERE user_id=?", int(user_id))
+
+
+async def cart_get(env, user_id):
+    items = await all_rows(
+        env,
+        """SELECT product_key,product_name,category,size,unit_price_toman,quantity
+           FROM cart_items WHERE user_id=? ORDER BY rowid""",
+        int(user_id),
+    )
+    return {"items": items, "total_toman": sum(int(x["unit_price_toman"]) * int(x["quantity"]) for x in items)}
+
+
+async def cart_add(env, user_id, product):
+    await run(
+        env,
+        """INSERT INTO cart_items(user_id,product_key,product_name,category,size,unit_price_toman,quantity,updated_at)
+           VALUES(?,?,?,?,?,?,1,?)
+           ON CONFLICT(user_id,product_key) DO UPDATE SET quantity=cart_items.quantity+1,updated_at=excluded.updated_at""",
+        int(user_id), product["key"], product["name"], product["category"], product["size"],
+        int(product["price"]), now(),
+    )
+
+
+async def cart_change(env, user_id, product_key, delta):
+    if delta not in (-1, 1):
+        raise ValueError("تغییر تعداد نامعتبر است.")
+    row = await first(env, "SELECT quantity FROM cart_items WHERE user_id=? AND product_key=? LIMIT 1",
+                      int(user_id), str(product_key))
+    if not row:
+        return False
+    if int(row["quantity"]) + delta <= 0:
+        await run(env, "DELETE FROM cart_items WHERE user_id=? AND product_key=?", int(user_id), str(product_key))
+    else:
+        await run(env, "UPDATE cart_items SET quantity=?,updated_at=? WHERE user_id=? AND product_key=?",
+                  int(row["quantity"]) + delta, now(), int(user_id), str(product_key))
+    return True
+
+
+async def cart_remove(env, user_id, product_key):
+    await run(env, "DELETE FROM cart_items WHERE user_id=? AND product_key=?", int(user_id), str(product_key))
+
+
+async def cart_clear(env, user_id):
+    await run(env, "DELETE FROM cart_items WHERE user_id=?", int(user_id))
+
+
+async def checkout(env, user_id, event_id):
+    cart = await cart_get(env, user_id)
+    if not cart["items"]:
+        raise ValueError("سبد خرید خالی است.")
+    order_number = f"KC-{int(user_id)}-{str(event_id)[-12:]}"
+    total = int(cart["total_toman"])
+    statements = [
+        env.DB.prepare(
+            """INSERT OR IGNORE INTO orders(order_number,user_id,status,total_toman,payment_status,pickup_method,created_at,updated_at,event_id)
+               VALUES(?,?,'pending_payment',?,'unpaid','not_selected',?,?,?)"""
+        ).bind(order_number, int(user_id), total, now(), now(), str(event_id)),
+    ]
+    for item in cart["items"]:
+        statements.append(
+            env.DB.prepare(
+                """INSERT INTO order_items(order_id,product_key,product_name,size,unit_price_toman,quantity,line_total_toman)
+                   SELECT id,?,?,?,?,?,? FROM orders WHERE order_number=?"""
+            ).bind(item["product_key"], item["product_name"], item["size"], int(item["unit_price_toman"]),
+                   int(item["quantity"]), int(item["unit_price_toman"]) * int(item["quantity"]), order_number)
+        )
+    statements.append(env.DB.prepare("DELETE FROM cart_items WHERE user_id=?").bind(int(user_id)))
+    await env.DB.batch(statements)
+    order = await first(env, "SELECT * FROM orders WHERE order_number=? LIMIT 1", order_number)
+    return order
