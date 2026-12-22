@@ -303,7 +303,7 @@ def build_bot(token):
                 return
             try:
                 row = await db.create_redemption(
-                    ctx.env, uid, rid, reward["name"], reward["points"], _event(ctx, "redeem")
+                    ctx.env, uid, rid, reward["name"], reward["points"], _event(ctx, f"redeem:{rid}")
                 )
                 await ctx.reply(f"🎁 درخواست جایزه #{row['id']} ثبت شد. تا تأیید مدیر امتیازی کسر نمی‌شود.")
             except ValueError as exc:
