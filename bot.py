@@ -149,6 +149,10 @@ async def language_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await query.answer()
     await query.message.reply_text(t("language_changed", code))
 
+async def language_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.callback_query.answer()
+    await language_command(update, context)
+
 
 
 async def crm_home(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -1264,7 +1268,7 @@ def main():
     ))
     app.add_handler(MessageHandler((filters.TEXT | filters.PHOTO | filters.VIDEO | filters.Document.ALL) & ~filters.COMMAND, combined_message_handler))
     app.add_handler(CallbackQueryHandler(language_callback, pattern=r"^lang:(fa|en|ar|ru|zh|es|fr|de|tr|hi)$"))
-    app.add_handler(CallbackQueryHandler(lambda update, context: language_command(update, context), pattern=r"^lang:menu$"))
+    app.add_handler(CallbackQueryHandler(language_menu_callback, pattern=r"^lang:menu$"))
     app.add_handler(CallbackQueryHandler(menu_pick_callback, pattern=r"^menu:pick:"))
     app.add_handler(CallbackQueryHandler(menu_callback, pattern=r"^menu:(home|food|pizza|hot|cold)$"))
     app.add_handler(CallbackQueryHandler(invite_callback, pattern=r"^invite$"))
