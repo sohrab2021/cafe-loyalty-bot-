@@ -1,0 +1,16 @@
+{
+  "welcome": "👑 King Cafe\nHello {name}! Welcome 🌟\n\nBrowse products, points and rewards below. Loyalty club membership is free.",
+  "main_menu": "King Cafe main menu. Choose a section:",
+  "points": "⭐ Your current points: {points}",
+  "no_history": "No points history yet.",
+  "history_title": "📜 Recent points transactions:",
+  "not_admin": "This command is available to the club administrator only.",
+  "not_member": "Please activate the bot first with /start.",
+  "error": "Something went wrong. Please try again later.",
+  "redeem_created": "Reward request #{id} was created. Points are not deducted until approval.",
+  "redeem_pending": "Pending reward requests:",
+  "redeem_done": "Request #{id} {status}.",
+  "invalid": "Invalid input. See /help.",
+  "order_created": "Order {number} created. Total: {total} toman. Payment is not confirmed.",
+  "cart_empty": "Your cart is empty."
+}
