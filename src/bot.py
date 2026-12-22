@@ -3,7 +3,7 @@ from edgebot import Bot, Context, InlineKeyboard
 import asyncio
 import csv
 import io
-from .telegram_api import send_text as telegram_send_text
+from .telegram_api import send_text as telegram_send_text, copy_message as telegram_copy_message
 from . import db
 from .domain import CAFE_MENU, REWARDS, parse_addpoints, get_product, format_toman
 from .i18n import get_message
@@ -230,7 +230,8 @@ def build_bot(token):
             return
         parts = (ctx.text or "").split(maxsplit=1)
         if len(parts) < 2 or not parts[1].strip():
-            await ctx.reply("روش استفاده: /broadcast متن پیام\nبرای لغو: /cancelbroadcast")
+            await db.set_session(ctx.env, _uid(ctx), "broadcast_waiting", {})
+            await ctx.reply("پیام متنی، عکس، ویدئو یا فایل را در پیام بعدی بفرست تا پیش‌نمایش ساخته شود. برای لغو /cancelbroadcast را بزن.")
             return
         await db.set_session(ctx.env, _uid(ctx), "broadcast_draft", {"text": parts[1][:3500]})
         await ctx.reply("📣 پیش‌نمایش پیام:\n\n" + parts[1][:2800] + "\n\nبرای ارسال، /confirmbroadcast را بفرست. برای لغو، /cancelbroadcast.")
@@ -256,7 +257,14 @@ def build_bot(token):
         sent = failed = 0
         for recipient in recipients:
             try:
-                await telegram_send_text(ctx.env.BOT_TOKEN, recipient["user_id"], session["payload"]["text"])
+                payload = session.get("payload") or {}
+                if "message_id" in payload:
+                    await telegram_copy_message(
+                        ctx.env.BOT_TOKEN, recipient["user_id"],
+                        payload["chat_id"], payload["message_id"]
+                    )
+                else:
+                    await telegram_send_text(ctx.env.BOT_TOKEN, recipient["user_id"], payload["text"])
                 sent += 1
             except Exception:
                 failed += 1
@@ -275,6 +283,32 @@ def build_bot(token):
             return
         await db.clear_session(ctx.env, _uid(ctx))
         await ctx.reply("ارسال همگانی لغو شد و پیش‌نویس پاک شد.")
+
+    @bot.on_message
+    async def capture_broadcast_message(ctx: Context):
+        if not _admin(ctx):
+            return
+        session = await db.get_session(ctx.env, _uid(ctx))
+        if not session or session.get("state") != "broadcast_waiting":
+            return
+        chat_id = getattr(ctx, "chat_id", None)
+        message_id = getattr(ctx, "message_id", None)
+        if chat_id is None or message_id is None:
+            await ctx.reply("پیام قابل ذخیره نیست؛ دوباره /broadcast را اجرا کن.")
+            return
+        await db.set_session(
+            ctx.env, _uid(ctx), "broadcast_draft",
+            {"chat_id": int(chat_id), "message_id": int(message_id)}
+        )
+        total = await db.get_member_count(ctx.env)
+        preview = (ctx.text or "").strip()
+        if not preview:
+            preview = "پیام رسانه‌ای (عکس، ویدئو یا فایل)"
+        await ctx.reply(
+            f"📣 پیش‌نمایش آماده شد:\n{preview[:1500]}\nگیرندگان: {total}\n"
+            "برای ارسال حداکثر ۴۰ نفر، /confirmbroadcast را بفرست. "
+            "برای ادامه batch بعدی، offset اعلام‌شده را وارد کن. برای لغو /cancelbroadcast."
+        )
 
     @bot.on_command("/pending")
     async def pending(ctx: Context):
