@@ -383,17 +383,17 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         """, (user.id, user.first_name or "", user.username or "", now()))
     lang = get_language(user.id)
     keyboard = [
-        [InlineKeyboardButton("🌐 Language / زبان", callback_data="lang:menu")],
-        [InlineKeyboardButton("🍔 غذا و ساندویچ", callback_data="menu:food"),
-         InlineKeyboardButton("🍕 پیتزا", callback_data="menu:pizza")],
-        [InlineKeyboardButton("☕ قهوه و گرم", callback_data="menu:hot"),
-         InlineKeyboardButton("🥤 نوشیدنی خنک", callback_data="menu:cold")],
-        [InlineKeyboardButton("⭐ امتیاز من", callback_data="points"),
-         InlineKeyboardButton("🎁 جوایز", callback_data="rewards")],
-        [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
-         InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
-        [InlineKeyboardButton("📲 دعوت دوستان", callback_data="invite")],
-        [InlineKeyboardButton("🛒 سبد خرید", callback_data="cart:show")],
+        [InlineKeyboardButton(t("menu_language", lang), callback_data="lang:menu")],
+        [InlineKeyboardButton(t("menu_food", lang), callback_data="menu:food"),
+         InlineKeyboardButton(t("menu_pizza", lang), callback_data="menu:pizza")],
+        [InlineKeyboardButton(t("menu_hot", lang), callback_data="menu:hot"),
+         InlineKeyboardButton(t("menu_cold", lang), callback_data="menu:cold")],
+        [InlineKeyboardButton(t("menu_points", lang), callback_data="points"),
+         InlineKeyboardButton(t("menu_rewards", lang), callback_data="rewards")],
+        [InlineKeyboardButton(t("menu_history", lang), callback_data="history"),
+         InlineKeyboardButton(t("menu_myid", lang), callback_data="myid")],
+        [InlineKeyboardButton(t("menu_invite", lang), callback_data="invite")],
+        [InlineKeyboardButton(t("menu_cart", lang), callback_data="cart:show")],
     ]
     if is_admin(user.id):
         keyboard.append([
@@ -595,17 +595,18 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     data = query.data
+    lang = get_language(query.from_user.id)
 
     if data == "menu:home":
         keyboard = [
-            [InlineKeyboardButton("🍔 غذا و ساندویچ", callback_data="menu:food"),
-             InlineKeyboardButton("🍕 پیتزا", callback_data="menu:pizza")],
-            [InlineKeyboardButton("☕ قهوه و گرم", callback_data="menu:hot"),
-             InlineKeyboardButton("🥤 نوشیدنی خنک", callback_data="menu:cold")],
-            [InlineKeyboardButton("⭐ امتیاز من", callback_data="points"),
-             InlineKeyboardButton("🎁 جوایز", callback_data="rewards")],
-            [InlineKeyboardButton("📜 سابقه امتیاز", callback_data="history"),
-             InlineKeyboardButton("🆔 شناسه من", callback_data="myid")],
+            [InlineKeyboardButton(t("menu_food", lang), callback_data="menu:food"),
+             InlineKeyboardButton(t("menu_pizza", lang), callback_data="menu:pizza")],
+            [InlineKeyboardButton(t("menu_hot", lang), callback_data="menu:hot"),
+             InlineKeyboardButton(t("menu_cold", lang), callback_data="menu:cold")],
+            [InlineKeyboardButton(t("menu_points", lang), callback_data="points"),
+             InlineKeyboardButton(t("menu_rewards", lang), callback_data="rewards")],
+            [InlineKeyboardButton(t("menu_history", lang), callback_data="history"),
+             InlineKeyboardButton(t("menu_myid", lang), callback_data="myid")],
         ]
         if is_admin(query.from_user.id):
             keyboard.append([
@@ -615,7 +616,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton("👥 مدیریت مشتریان", callback_data="crm:home")
             ])
         await query.message.reply_text(
-            f"👑 {CAFE_NAME}\n\nیک دسته را انتخاب کن:",
+            f"👑 {CAFE_NAME}\n\n{t('menu_choose', lang)}",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
         return
@@ -626,7 +627,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text("این بخش منو پیدا نشد.")
         return
 
-    lines = [section["title"], "━━━━━━━━━━━━━━"]
+    lines = [t("menu_" + category, lang), "━━━━━━━━━━━━━━"]
     keyboard = []
 
     for index, item in enumerate(section["items"]):
