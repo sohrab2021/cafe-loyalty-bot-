@@ -104,7 +104,7 @@ def build_bot(token):
 
     @bot.on_command("/help")
     async def help_cmd(ctx: Context):
-        text = "/start /points /rewards /history /myid /help"
+        text = "/start /points /rewards /history /myid /language /help"
         if _admin(ctx):
             text += "\nفرمان‌های مدیر:\n/addpoints USER_ID POINTS توضیح\n/members\n/pending\n/approve ID\n/reject ID\n/crm"
         await ctx.reply(text)
