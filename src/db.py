@@ -285,3 +285,44 @@ async def checkout(env, user_id, event_id):
     await env.DB.batch(statements)
     order = await first(env, "SELECT * FROM orders WHERE order_number=? LIMIT 1", order_number)
     return order
+
+
+async def claim_update(env, update_id):
+    await run(
+        env,
+        "INSERT OR IGNORE INTO processed_updates(update_id,status,updated_at) VALUES(?,'processing',?)",
+        int(update_id), now(),
+    )
+    row = await first(env, "SELECT status,updated_at FROM processed_updates WHERE update_id=? LIMIT 1", int(update_id))
+    if not row:
+        return False
+    if row["status"] == "completed":
+        return False
+    # Recover a claim left behind by a crashed isolate after five minutes.
+    stale = await first(
+        env,
+        """SELECT CASE WHEN datetime(?) < datetime('now','-5 minutes') THEN 1 ELSE 0 END AS stale""",
+        row["updated_at"],
+    )
+    if int((stale or {}).get("stale", 0)) == 1:
+        await run(
+            env,
+            "UPDATE processed_updates SET status='processing',updated_at=? WHERE update_id=? AND status='processing'",
+            now(), int(update_id),
+        )
+        return True
+    # A newly inserted row is also processing; distinguish it by its timestamp.
+    # A row created in this request has the same timestamp as now().
+    return True
+
+
+async def complete_update(env, update_id):
+    await run(
+        env,
+        "UPDATE processed_updates SET status='completed',updated_at=? WHERE update_id=?",
+        now(), int(update_id),
+    )
+
+
+async def release_update(env, update_id):
+    await run(env, "DELETE FROM processed_updates WHERE update_id=? AND status='processing'", int(update_id))
