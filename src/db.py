@@ -325,3 +325,10 @@ async def complete_update(env, update_id):
 
 async def release_update(env, update_id):
     await run(env, "DELETE FROM processed_updates WHERE update_id=? AND status='processing'", int(update_id))
+
+
+async def update_language(env, user_id, language):
+    if language not in ("fa", "en"):
+        raise ValueError("زبان پشتیبانی نمی‌شود.")
+    await run(env, "UPDATE members SET language=? WHERE user_id=?", language, int(user_id))
+    return language
