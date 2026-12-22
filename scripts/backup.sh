@@ -14,5 +14,11 @@ fi
 mkdir -p backups
 stamp="$(date -u +%Y%m%d-%H%M%S)"
 target="backups/loyalty-$stamp.db"
-sqlite3 "$DB_PATH" ".backup '$target'"
+python - "$DB_PATH" "$target" <<'PY'
+import sqlite3
+import sys
+
+with sqlite3.connect(sys.argv[1]) as source, sqlite3.connect(sys.argv[2]) as destination:
+    source.backup(destination)
+PY
 echo "Backup created: $target"
