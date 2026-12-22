@@ -30,6 +30,11 @@ if ! grep -Eq '^ADMIN_ID=[0-9]+$' .env; then
 fi
 
 mkdir -p data
+# Match the bind-mounted directory ownership so the non-root container can write SQLite.
+if [ -n "${UID:-}" ]; then
+  sed -i "s/^BOT_UID=.*/BOT_UID=$(id -u)/" .env
+  sed -i "s/^BOT_GID=.*/BOT_GID=$(id -g)/" .env
+fi
 docker compose up -d --build
 echo "Bot container started."
 echo "Logs: docker compose logs -f bot"
