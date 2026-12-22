@@ -9,5 +9,17 @@
   "language_changed": "✅ भाषा सफलतापूर्वक बदल दी गई।",
   "request_reward": "{reward} का अनुरोध करें",
   "admin_only": "यह कमांड केवल क्लब व्यवस्थापकों के लिए है।",
-  "invalid_user_id": "अमान्य उपयोगकर्ता ID।"
+  "invalid_user_id": "अमान्य उपयोगकर्ता ID।",
+  "menu_food": "🍔 भोजन और सैंडविच",
+  "menu_pizza": "🍕 पिज़्ज़ा",
+  "menu_hot": "☕ कॉफ़ी और गर्म पेय",
+  "menu_cold": "🥤 ठंडे पेय",
+  "menu_points": "⭐ मेरे अंक",
+  "menu_rewards": "🎁 पुरस्कार",
+  "menu_history": "📜 अंकों का इतिहास",
+  "menu_myid": "🆔 मेरी ID",
+  "menu_invite": "📲 दोस्तों को आमंत्रित करें",
+  "menu_cart": "🛒 कार्ट",
+  "menu_language": "🌐 भाषा बदलें",
+  "menu_choose": "एक श्रेणी चुनें:"
 }
