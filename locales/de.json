@@ -9,5 +9,17 @@
   "language_changed": "✅ Sprache erfolgreich geändert.",
   "request_reward": "{reward} anfordern",
   "admin_only": "Dieser Befehl ist nur für Club-Administratoren verfügbar.",
-  "invalid_user_id": "Ungültige Benutzer-ID."
+  "invalid_user_id": "Ungültige Benutzer-ID.",
+  "menu_food": "🍔 Speisen & Sandwiches",
+  "menu_pizza": "🍕 Pizza",
+  "menu_hot": "☕ Kaffee & Heißgetränke",
+  "menu_cold": "🥤 Kaltgetränke",
+  "menu_points": "⭐ Meine Punkte",
+  "menu_rewards": "🎁 Prämien",
+  "menu_history": "📜 Punkteverlauf",
+  "menu_myid": "🆔 Meine ID",
+  "menu_invite": "📲 Freunde einladen",
+  "menu_cart": "🛒 Warenkorb",
+  "menu_language": "🌐 Sprache ändern",
+  "menu_choose": "Kategorie auswählen:"
 }
