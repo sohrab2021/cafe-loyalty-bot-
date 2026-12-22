@@ -305,6 +305,16 @@ def build_bot(token):
         await ctx.reply(f"درخواست #{parts[1]} {status}.")
         if result["reason"] == "insufficient_points":
             await ctx.reply("امتیاز قابل استفاده مشتری کافی نبود؛ درخواست رد شد.")
+        try:
+            notification = (
+                f"🎁 درخواست جایزه #{parts[1]} {status}.\\n"
+                f"جایزه: {result['row']['reward_name']}\\n"
+                + (f"امتیاز باقی‌مانده: {await db.get_balance(ctx.env, result['row']['user_id'])}"
+                   if approve and result["reason"] == "ok" else "امتیازی کسر نشده است.")
+            )
+            await telegram_send_text(ctx.env.BOT_TOKEN, result["row"]["user_id"], notification)
+        except Exception:
+            pass
 
     @bot.on_command("/approve")
     async def approve(ctx: Context):
@@ -447,6 +457,13 @@ def build_bot(token):
                     ctx.env, uid, rid, reward["name"], reward["points"], _event(ctx, f"redeem:{rid}")
                 )
                 await ctx.reply(f"🎁 درخواست جایزه #{row['id']} ثبت شد. تا تأیید مدیر امتیازی کسر نمی‌شود.")
+                try:
+                    await telegram_send_text(
+                        ctx.env.BOT_TOKEN, int(ctx.env.ADMIN_ID),
+                        f"🔔 درخواست جایزه جدید\\nدرخواست: {row['id']}\\nمشتری: {uid}\\nجایزه: {reward['name']}\\nامتیاز: {reward['points']}\\n/approve {row['id']} یا /reject {row['id']}"
+                    )
+                except Exception:
+                    pass
             except ValueError as exc:
                 await ctx.reply(str(exc))
             return
