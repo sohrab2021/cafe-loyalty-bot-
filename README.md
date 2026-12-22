@@ -83,6 +83,9 @@ The current application uses python-telegram-bot long polling (`run_polling`). I
 Your data remains on your host; you choose the provider, backup policy and retention. There is no hosted SaaS dependency. You can move the `data` directory to another machine, but stop the bot before copying the database.
 
 ## 🗄️ Database compatibility
+
+For an existing installation whose database is still named `cafe_club.sqlite3`, stop the bot and run `bash scripts/import-existing-db.sh ./cafe_club.sqlite3` before starting Docker. The script refuses to overwrite an existing destination and uses SQLite's backup API. Keep `DB_PATH=data/loyalty.db` in `.env`. For a native/Termux installation, you may instead keep the old file and set `DB_PATH` to its path.
+
 The existing schema is retained: `members`, `transactions`, `redemptions`, `customer_notes`, `cart_items`, `orders`, `order_items`, plus `user_settings` for language preferences. Existing SQLite databases are not dropped or recreated. If upgrading an older install, set `DB_PATH` to its existing database file.
 
 ## 🔴 Security and backups
