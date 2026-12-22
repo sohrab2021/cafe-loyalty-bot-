@@ -17,3 +17,12 @@ test_members/
 *.backup_*
 *.before_transfer
 bot.py.backup*
+
+# Cloudflare / Python Worker local artifacts
+.wrangler/
+.dev.vars
+.venv/
+node_modules/
+.pytest_cache/
+.coverage
+dist/
