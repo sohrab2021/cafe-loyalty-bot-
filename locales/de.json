@@ -21,5 +21,7 @@
   "menu_invite": "📲 Freunde einladen",
   "menu_cart": "🛒 Warenkorb",
   "menu_language": "🌐 Sprache ändern",
-  "menu_choose": "Kategorie auswählen:"
+  "menu_choose": "Kategorie auswählen:",
+  "myid_text": "Deine numerische Telegram-ID: {user_id}",
+  "invite_text": "📲 Freunde ins King Café einladen\n\nTeile diesen Link, damit deine Freunde dem Treueclub beitreten 👑\n{bot_link}\n\nÖffne den Link oder scanne den QR-Code."
 }
