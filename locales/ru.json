@@ -9,5 +9,17 @@
   "language_changed": "✅ Язык успешно изменён.",
   "request_reward": "Запросить: {reward}",
   "admin_only": "Команда доступна только администраторам клуба.",
-  "invalid_user_id": "Неверный ID пользователя."
+  "invalid_user_id": "Неверный ID пользователя.",
+  "menu_food": "🍔 Еда и сэндвичи",
+  "menu_pizza": "🍕 Пицца",
+  "menu_hot": "☕ Кофе и горячие напитки",
+  "menu_cold": "🥤 Холодные напитки",
+  "menu_points": "⭐ Мои баллы",
+  "menu_rewards": "🎁 Награды",
+  "menu_history": "📜 История баллов",
+  "menu_myid": "🆔 Мой ID",
+  "menu_invite": "📲 Пригласить друзей",
+  "menu_cart": "🛒 Корзина",
+  "menu_language": "🌐 Сменить язык",
+  "menu_choose": "Выберите категорию:"
 }
