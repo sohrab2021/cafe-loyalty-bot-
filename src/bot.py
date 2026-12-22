@@ -2,6 +2,7 @@
 from edgebot import Bot, Context, InlineKeyboard
 from . import db
 from .domain import CAFE_MENU, REWARDS, parse_addpoints, get_product, format_toman
+from .i18n import get_message
 
 
 def _uid(ctx):
@@ -46,6 +47,7 @@ def main_menu(is_admin=False):
         [("⭐ امتیاز من", "points"), ("🎁 جوایز", "rewards")],
         [("📜 سابقه امتیاز", "history"), ("🆔 شناسه من", "myid")],
         [("📲 دعوت دوستان", "invite"), ("🛒 سبد خرید", "cart:show")],
+        [("🌐 فارسی", "lang:fa"), ("English", "lang:en")],
     ]
     if is_admin:
         rows.append([("👥 گزارش مدیریت", "crm:stats"), ("⏳ درخواست‌ها", "admin:pending")])
@@ -66,13 +68,21 @@ def build_bot(token):
             reply_markup=main_menu(_admin(ctx)),
         )
 
+    @bot.on_command("/language")
+    async def language(ctx: Context):
+        await ctx.reply("زبان را انتخاب کنید / Choose your language:", reply_markup=_keyboard([
+            [("فارسی", "lang:fa"), ("English", "lang:en")]
+        ]))
+
     @bot.on_command("/myid")
     async def myid(ctx: Context):
         await ctx.reply(f"شناسه عددی تلگرام شما: {_uid(ctx)}")
 
     @bot.on_command("/points")
     async def points(ctx: Context):
-        await ctx.reply(f"⭐ امتیاز فعلی شما: {await db.get_balance(ctx.env, _uid(ctx))}")
+        member = await db.get_user(ctx.env, _uid(ctx))
+        lang = (member or {}).get("language", "fa")
+        await ctx.reply(get_message("points", lang, points=await db.get_balance(ctx.env, _uid(ctx))))
 
     @bot.on_command("/history")
     async def history(ctx: Context):
@@ -180,6 +190,12 @@ def build_bot(token):
     async def callbacks(ctx: Context):
         data = str(ctx.callback_data or "")
         uid = _uid(ctx)
+        if data in ("lang:fa", "lang:en"):
+            await ctx.answer_callback()
+            language = data.split(":", 1)[1]
+            await db.update_language(ctx.env, uid, language)
+            await ctx.reply("زبان فارسی انتخاب شد." if language == "fa" else "English language selected.")
+            return
         if data == "myid":
             await ctx.answer_callback()
             await ctx.reply(f"شناسه عددی شما: {uid}")
