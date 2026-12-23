@@ -662,6 +662,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
+    lang = get_language(query.from_user.id)
     await query.answer()
     parts = query.data.split(":")
 
