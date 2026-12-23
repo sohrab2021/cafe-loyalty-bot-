@@ -696,7 +696,7 @@ async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
         f"🍽 انتخاب شما: {title}\nقیمت: {price} هزار تومان",
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("➕ افزودن به سبد خرید", callback_data=add_callback)],
-            [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")],
+            [InlineKeyboardButton(t("view_cart_button", lang), callback_data="cart:show")],
             [InlineKeyboardButton("🔙 بازگشت به دسته", callback_data=f"menu:{category}")],
             [InlineKeyboardButton("🏠 منوی اصلی", callback_data="menu:home")],
         ]),
@@ -707,12 +707,13 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     data = query.data
     uid = query.from_user.id
+    lang = get_language(uid)
     await query.answer()
 
     try:
         if data == "cart:show":
             cart = get_cart(DB_PATH, uid)
-            lines = ["🛒 سبد خرید"]
+            lines = [t("cart_title", lang)]
             keyboard = []
             for item in cart["items"]:
                 name = item["product_name"]
@@ -725,34 +726,32 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 key = item["product_key"]
                 keyboard.append([
                     InlineKeyboardButton("➖", callback_data=f"cart:qty:{key}:-1"),
-                    InlineKeyboardButton(f"{item['quantity']} عدد", callback_data="cart:show"),
+                    InlineKeyboardButton(t("quantity_label", lang, quantity=item['quantity']), callback_data="cart:show"),
                     InlineKeyboardButton("➕", callback_data=f"cart:qty:{key}:1"),
                     InlineKeyboardButton("🗑", callback_data=f"cart:remove:{key}"),
                 ])
-            lines.append(f"\nمبلغ کل: {format_toman(cart['total_toman'])}")
+            lines.append("\n" + t("cart_total", lang, amount=format_toman(cart['total_toman'])))
             if cart["items"]:
-                keyboard.append([InlineKeyboardButton("✅ ثبت سفارش", callback_data="cart:checkout")])
-                keyboard.append([InlineKeyboardButton("🧹 خالی‌کردن سبد", callback_data="cart:clear")])
+                keyboard.append([InlineKeyboardButton(t("checkout_button", lang), callback_data="cart:checkout")])
+                keyboard.append([InlineKeyboardButton(t("clear_cart_button", lang), callback_data="cart:clear")])
             else:
-                lines.append("سبد خرید خالی است.")
-            keyboard.append([InlineKeyboardButton("🍽 منو", callback_data="menu:home")])
+                lines.append(t("cart_empty", lang))
+            keyboard.append([InlineKeyboardButton(t("menu_button", lang), callback_data="menu:home")])
             await query.message.reply_text("\n".join(lines), reply_markup=InlineKeyboardMarkup(keyboard))
             return
 
         if data.startswith("cart:add:"):
             parts = data.split(":")
             if len(parts) not in (4, 5):
-                raise ValueError("درخواست محصول نامعتبر است.")
+                raise ValueError(t("invalid_cart_request", lang))
             category, index = parts[2], int(parts[3])
             size = parts[4] if len(parts) == 5 else ""
             product = add_item(DB_PATH, uid, category, index, size)
             await query.message.reply_text(
-                f"✅ {product['name']}"
-                + (f" ({product['size']})" if product["size"] else "")
-                + " به سبد اضافه شد.",
+                t("cart_added", lang, product=product['name'] + (f" ({product['size']})" if product["size"] else "")),
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")],
-                    [InlineKeyboardButton("🍽 ادامه خرید", callback_data=f"menu:{category}")],
+                    [InlineKeyboardButton(t("continue_shopping", lang), callback_data=f"menu:{category}")],
                 ]),
             )
             return
@@ -760,10 +759,10 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if data.startswith("cart:qty:"):
             parts = data.split(":")
             if len(parts) != 4 or parts[3] not in ("-1", "1"):
-                raise ValueError("درخواست تغییر تعداد نامعتبر است.")
+                raise ValueError(t("invalid_cart_request", lang))
             change_quantity(DB_PATH, uid, parts[2], int(parts[3]))
             await query.message.reply_text(
-                "تعداد سبد به‌روزرسانی شد.",
+                t("cart_updated", lang),
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")]
                 ]),
@@ -773,10 +772,10 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if data.startswith("cart:remove:"):
             key = data.removeprefix("cart:remove:")
             if not key or any(c not in "abcdefghijklmnopqrstuvwxyz0123456789_" for c in key):
-                raise ValueError("شناسه محصول نامعتبر است.")
+                raise ValueError(t("invalid_cart_request", lang))
             remove_item(DB_PATH, uid, key)
             await query.message.reply_text(
-                "محصول از سبد حذف شد.",
+                t("item_removed", lang),
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")]
                 ]),
@@ -786,9 +785,9 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if data == "cart:clear":
             clear_cart(DB_PATH, uid)
             await query.message.reply_text(
-                "سبد خرید خالی شد.",
+                t("cart_cleared", lang),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🍽 بازگشت به منو", callback_data="menu:home")]
+                    [InlineKeyboardButton(t("back_to_menu", lang), callback_data="menu:home")]
                 ]),
             )
             return
@@ -824,14 +823,14 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     result["order_number"], uid
                 )
             await query.message.reply_text(
-                "🧾 سفارش شما ثبت شد.\n\n"
-                f"شماره سفارش: {result['order_number']}\n"
-                f"مبلغ: {format_toman(result['total_toman'])}\n"
-                "وضعیت: در انتظار پرداخت\n"
-                "پرداخت: تأیید نشده\n\n"
-                "برای هماهنگی نهایی و روش دریافت، با کافه تماس بگیرید:\n"
-                "📞 09105750633 — سهرابی\n\n"
-                "این پیام به معنی دریافت وجه یا تأیید پرداخت نیست.",
+                t("order_saved", lang) + "\\n\\n"
+                + t("order_number", lang, number=result["order_number"]) + "\\n"
+                + t("amount", lang, amount=format_toman(result["total_toman"])) + "\\n"
+                + t("order_pending", lang) + "\\n"
+                + t("payment_unconfirmed", lang) + "\\n\\n"
+                + t("contact_cafe", lang) + "\\n"
+                + "📞 09105750633 — Sohrabi\\n\\n"
+                + t("payment_disclaimer", lang),
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton("🍽 بازگشت به منو", callback_data="menu:home")]
                 ]),
@@ -843,7 +842,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except Exception:
         log.exception("Cart action failed; user_id=%s", uid)
         await query.message.reply_text(
-            "خطایی در پردازش سبد خرید رخ داد. لطفاً دوباره تلاش کن."
+            t("cart_error", lang)
         )
 
 async def order_call_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
