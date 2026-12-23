@@ -720,7 +720,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 if item["size"]:
                     name += f" ({item['size']})"
                 lines.append(
-                    f"{name}: {item['quantity']} عدد — "
+                    f"{name}: {t('quantity_label', lang, quantity=item['quantity'])} — "
                     f"{format_toman(item['unit_price_toman'] * item['quantity'])}"
                 )
                 key = item["product_key"]
@@ -750,7 +750,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 t("cart_added", lang, product=product['name'] + (f" ({product['size']})" if product["size"] else "")),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")],
+                    [InlineKeyboardButton(t("view_cart_button", lang), callback_data="cart:show")],
                     [InlineKeyboardButton(t("continue_shopping", lang), callback_data=f"menu:{category}")],
                 ]),
             )
@@ -764,7 +764,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 t("cart_updated", lang),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")]
+                    [InlineKeyboardButton(t("view_cart_button", lang), callback_data="cart:show")]
                 ]),
             )
             return
@@ -777,7 +777,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 t("item_removed", lang),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🛒 مشاهده سبد خرید", callback_data="cart:show")]
+                    [InlineKeyboardButton(t("view_cart_button", lang), callback_data="cart:show")]
                 ]),
             )
             return
@@ -823,16 +823,16 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     result["order_number"], uid
                 )
             await query.message.reply_text(
-                t("order_saved", lang) + "\\n\\n"
-                + t("order_number", lang, number=result["order_number"]) + "\\n"
-                + t("amount", lang, amount=format_toman(result["total_toman"])) + "\\n"
-                + t("order_pending", lang) + "\\n"
-                + t("payment_unconfirmed", lang) + "\\n\\n"
-                + t("contact_cafe", lang) + "\\n"
-                + "📞 09105750633 — Sohrabi\\n\\n"
+                t("order_saved", lang) + "\n\n"
+                + t("order_number", lang, number=result["order_number"]) + "\n"
+                + t("amount", lang, amount=format_toman(result["total_toman"])) + "\n"
+                + t("order_pending", lang) + "\n"
+                + t("payment_unconfirmed", lang) + "\n\n"
+                + t("contact_cafe", lang) + "\n"
+                + "📞 09105750633 — Sohrabi\n\n"
                 + t("payment_disclaimer", lang),
                 reply_markup=InlineKeyboardMarkup([
-                    [InlineKeyboardButton("🍽 بازگشت به منو", callback_data="menu:home")]
+                    [InlineKeyboardButton(t("back_to_menu", lang), callback_data="menu:home")]
                 ]),
             )
             return
