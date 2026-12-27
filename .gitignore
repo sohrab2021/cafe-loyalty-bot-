@@ -20,3 +20,4 @@ bot.py.backup*
 
 # Persistent local database and generated exports
 data/
+cafe.config.json

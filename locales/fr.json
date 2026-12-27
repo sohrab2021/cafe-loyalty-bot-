@@ -1,5 +1,5 @@
 {
-  "welcome": "👑 Café King\nBonjour {name} ! Bienvenue 🌟\nConsultez les produits, points et récompenses dans le menu.\nL’adhésion au programme de fidélité est gratuite.",
+  "welcome": "{cafe_name}\nBonjour {name} ! Bienvenue 🌟\nConsultez les produits, points et récompenses dans le menu.\nL’adhésion au programme de fidélité est gratuite.",
   "points_balance": "⭐ Vos points actuels : {points}",
   "rewards_list": "🎁 Récompenses du club",
   "history_empty": "Aucune transaction de points pour le moment.",
@@ -23,7 +23,7 @@
   "menu_language": "🌐 Changer de langue",
   "menu_choose": "Choisissez une catégorie :",
   "myid_text": "Votre identifiant numérique Telegram : {user_id}",
-  "invite_text": "📲 Invitez vos amis au Café King\n\nPartagez ce lien pour qu’ils rejoignent le programme de fidélité 👑\n{bot_link}\n\nOuvrez le lien ou scannez le QR code pour rejoindre le club.",
+  "invite_text": "📲 Invitez vos amis au {cafe_name}\n\nPartagez ce lien pour qu’ils rejoignent le programme de fidélité {bot_link}\n\nOuvrez le lien ou scannez le QR code pour rejoindre le club.",
   "cart_title": "🛒 Panier",
   "cart_total": "Total : {amount}",
   "cart_empty": "Votre panier est vide.",

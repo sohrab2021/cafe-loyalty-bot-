@@ -1,5 +1,5 @@
 {
-  "welcome": "👑 King 咖啡馆\n你好，{name}！欢迎光临 🌟\n请使用下方菜单查看商品、积分和奖励。\n加入会员计划完全免费。",
+  "welcome": "{cafe_name}\n你好，{name}！欢迎光临 🌟\n请使用下方菜单查看商品、积分和奖励。\n加入会员计划完全免费。",
   "points_balance": "⭐ 当前积分：{points}",
   "rewards_list": "🎁 会员奖励",
   "history_empty": "暂无积分交易记录。",
@@ -23,7 +23,7 @@
   "menu_language": "🌐 更改语言",
   "menu_choose": "请选择类别：",
   "myid_text": "你的 Telegram 数字 ID：{user_id}",
-  "invite_text": "📲 邀请朋友加入 King 咖啡馆\n\n将此链接分享给朋友，邀请他们加入会员计划 👑\n{bot_link}\n\n点击链接或扫描二维码即可加入。",
+  "invite_text": "📲 邀请朋友加入 {cafe_name}\n\n将此链接分享给朋友，邀请他们加入会员计划 {bot_link}\n\n点击链接或扫描二维码即可加入。",
   "cart_title": "🛒 购物车",
   "cart_total": "总计：{amount}",
   "cart_empty": "购物车为空。",

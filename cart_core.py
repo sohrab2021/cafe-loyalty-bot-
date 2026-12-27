@@ -1,54 +1,12 @@
-"""هسته مستقل سبد خرید کافه King؛ بدون وابستگی به تلگرام."""
+"""Telegram-independent cart core; menu/currency come from cafe_config."""
 
 import sqlite3
 from pathlib import Path
 from datetime import datetime, timezone
 
+from cafe_config import CAFE_MENU, ORDER_PREFIX, PRICE_MULTIPLIER, format_money
 
-CAFE_MENU = {
-    "food": {
-        "title": "🍔 غذا و ساندویچ",
-        "items": [
-            ("فلافل", 70),
-            ("هات‌داگ", 160),
-            ("همبرگر", 160),
-            ("برگر زغالی", 270),
-            ("سیب‌زمینی", 250),
-            ("سیب‌زمینی ویژه", 400),
-            ("ساندویچ سرد", 160),
-        ],
-    },
-    "pizza": {
-        "title": "🍕 پیتزا",
-        "items": [
-            ("گوشت و قارچ", 390, 700),
-            ("مرغ و قارچ", 340, 620),
-            ("پپرونی", 320, 490),
-            ("مخلوط", 290, 450),
-            ("فیله مرغ کبابی", 270, 600),
-            ("ژامبون تنوری", 250, 550),
-        ],
-    },
-    "hot": {
-        "title": "☕ قهوه و نوشیدنی گرم",
-        "items": [
-            ("قهوه تک", 100),
-            ("قهوه دوبل", 120),
-            ("چایی", 30),
-            ("هات چاکلت", 140),
-            ("لته", 140),
-            ("آمریکانو تک", 120),
-            ("آمریکانو دوبل", 140),
-        ],
-    },
-    "cold": {
-        "title": "🥤 نوشیدنی خنک",
-        "items": [
-            ("موهیتو", 140),
-            ("لیموناد", 140),
-        ],
-    },
-}
+
 
 
 def now():
@@ -56,7 +14,8 @@ def now():
 
 
 def format_toman(amount):
-    return f"{int(amount):,} تومان"
+    """Backward-compatible alias; renders the configured currency."""
+    return format_money(amount)
 
 
 def connect(db_path):
@@ -168,7 +127,7 @@ def get_product(category, index, size=""):
         "name": name,
         "category": category,
         "size": size_name,
-        "price": int(price) * 1000,
+        "price": price * PRICE_MULTIPLIER,
     }
 
 
@@ -284,7 +243,7 @@ def checkout(db_path, user_id):
         """, (int(user_id), total, timestamp, timestamp))
 
         order_id = cursor.lastrowid
-        order_number = f"KC-{order_id:06d}"
+        order_number = f"{ORDER_PREFIX}-{order_id:06d}"
 
         conn.execute(
             "UPDATE orders SET order_number = ? WHERE id = ?",
