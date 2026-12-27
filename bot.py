@@ -1,6 +1,10 @@
+from cafe_config import (
+    CAFE_MENU, CAFE_NAME, CONTACT_PHONE, INVITE_LINK, QR_PATH,
+    PRICE_MULTIPLIER, REWARDS, format_money,
+)
 from cart_core import (
-    CAFE_MENU as CART_MENU, init_cart_db, add_item, get_cart,
-    change_quantity, remove_item, clear_cart, checkout, format_toman,
+    init_cart_db, add_item, get_cart,
+    change_quantity, remove_item, clear_cart, checkout,
 )
 from pathlib import Path
 from i18n import t, SUPPORTED_LANGS, LANGUAGE_NAMES
@@ -21,7 +25,7 @@ import sqlite3
 import asyncio
 import csv
 import io
-from telegram.error import TelegramError
+from telegram.error import RetryAfter, TelegramError
 from telegram.ext import MessageHandler, filters
 import logging
 from datetime import datetime, timezone
@@ -33,8 +37,19 @@ from telegram.ext import (
 )
 
 BOT_TOKEN = (os.getenv("BOT_TOKEN") or os.getenv("TELEGRAM_BOT_TOKEN") or "").strip()
-ADMIN_ID_RAW = os.getenv("ADMIN_ID", "").strip()
-ADMIN_ID = int(ADMIN_ID_RAW) if ADMIN_ID_RAW.isdigit() else None
+def parse_admin_id(raw):
+    raw = (raw or "").strip()
+    if not raw:
+        return None
+    if not raw.isdigit() or int(raw) <= 0:
+        raise ValueError(
+            "ADMIN_ID must be a positive numeric Telegram user ID; "
+            f"got {raw!r}. Fix it in .env and restart."
+        )
+    return int(raw)
+
+
+ADMIN_ID = parse_admin_id(os.getenv("ADMIN_ID", ""))
 DB_PATH = os.getenv("DB_PATH", "data/loyalty.db")
 
 logging.basicConfig(
@@ -44,17 +59,25 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 log = logging.getLogger("cafe-club")
 
-REWARDS = {
-    "1": {"name": "سس ویژه رایگان", "points": 100},
-    "2": {"name": "سیب‌زمینی کوچک", "points": 500},
-    "3": {"name": "نوشیدنی منتخب", "points": 800},
-}
+
+class _closing_db:
+    """Transaction context that also closes the SQLite connection."""
+
+    def __enter__(self):
+        Path(DB_PATH).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(DB_PATH, timeout=10)
+        self.conn.row_factory = sqlite3.Row
+        return self.conn.__enter__()
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return self.conn.__exit__(exc_type, exc_value, traceback)
+        finally:
+            self.conn.close()
+
 
 def db():
-    Path(DB_PATH).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+    return _closing_db()
 
 def init_db():
     with db() as conn:
@@ -404,7 +427,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             InlineKeyboardButton("👥 مدیریت مشتریان", callback_data="crm:home")
         ])
     await update.message.reply_text(
-        t("welcome", lang, name=user.first_name or "دوست"),
+        t("welcome", lang, name=user.first_name or "دوست", cafe_name=CAFE_NAME),
         reply_markup=InlineKeyboardMarkup(keyboard),
     )
 
@@ -576,12 +599,13 @@ async def members(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def invite_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
-    bot_link = "https://t.me/kpks10_bot"
-    qr_path = Path(__file__).resolve().parent / "king_cafe_qr.png"
-    message = (
-        t("invite_text", get_language(query.from_user.id), bot_link=bot_link)
+    bot_link = INVITE_LINK
+    qr_path = Path(QR_PATH).expanduser() if QR_PATH else None
+    message = t(
+        "invite_text", get_language(query.from_user.id),
+        bot_link=bot_link or "—", cafe_name=CAFE_NAME,
     )
-    if qr_path.is_file():
+    if qr_path and qr_path.is_file():
         with qr_path.open("rb") as qr_file:
             await query.message.reply_photo(photo=qr_file, caption=message)
     else:
@@ -613,7 +637,7 @@ async def menu_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 InlineKeyboardButton("👥 مدیریت مشتریان", callback_data="crm:home")
             ])
         await query.message.reply_text(
-            f"👑 {CAFE_NAME}\n\n{t('menu_choose', lang)}",
+            f"{CAFE_NAME}\n\n{t('menu_choose', lang)}",
             reply_markup=InlineKeyboardMarkup(keyboard),
         )
         return
@@ -694,7 +718,7 @@ async def menu_pick_callback(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     title = f"{name} ({size_text})" if size_text else name
     await query.message.reply_text(
-        f"🍽 انتخاب شما: {title}\nقیمت: {price} هزار تومان",
+        f"🍽 انتخاب شما: {title}\nقیمت: {format_money(price * PRICE_MULTIPLIER)}",
         reply_markup=InlineKeyboardMarkup([
             [InlineKeyboardButton("➕ افزودن به سبد خرید", callback_data=add_callback)],
             [InlineKeyboardButton(t("view_cart_button", lang), callback_data="cart:show")],
@@ -722,7 +746,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     name += f" ({item['size']})"
                 lines.append(
                     f"{name}: {t('quantity_label', lang, quantity=item['quantity'])} — "
-                    f"{format_toman(item['unit_price_toman'] * item['quantity'])}"
+                    f"{format_money(item['unit_price_toman'] * item['quantity'])}"
                 )
                 key = item["product_key"]
                 keyboard.append([
@@ -731,7 +755,7 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     InlineKeyboardButton("➕", callback_data=f"cart:qty:{key}:1"),
                     InlineKeyboardButton("🗑", callback_data=f"cart:remove:{key}"),
                 ])
-            lines.append("\n" + t("cart_total", lang, amount=format_toman(cart['total_toman'])))
+            lines.append("\n" + t("cart_total", lang, amount=format_money(cart['total_toman'])))
             if cart["items"]:
                 keyboard.append([InlineKeyboardButton(t("checkout_button", lang), callback_data="cart:checkout")])
                 keyboard.append([InlineKeyboardButton(t("clear_cart_button", lang), callback_data="cart:clear")])
@@ -799,10 +823,10 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             # اطلاع‌رسانی مدیر؛ خطای ارسال نباید ثبت سفارش را باطل کند.
             if ADMIN_ID is not None:
                 admin_text = (
-                    "🛎 سفارش جدید کافه King\n\n"
+                    f"🛎 سفارش جدید {CAFE_NAME}\n\n"
                     f"شماره سفارش: {result['order_number']}\n"
                     f"شناسه تلگرام مشتری: {uid}\n"
-                    f"مبلغ: {format_toman(result['total_toman'])}\n"
+                    f"مبلغ: {format_money(result['total_toman'])}\n"
                     "وضعیت سفارش: در انتظار پرداخت\n"
                     "وضعیت پرداخت: تأییدنشده"
                 )
@@ -826,11 +850,10 @@ async def cart_action(update: Update, context: ContextTypes.DEFAULT_TYPE):
             await query.message.reply_text(
                 t("order_saved", lang) + "\n\n"
                 + t("order_number", lang, number=result["order_number"]) + "\n"
-                + t("amount", lang, amount=format_toman(result["total_toman"])) + "\n"
+                + t("amount", lang, amount=format_money(result["total_toman"])) + "\n"
                 + t("order_pending", lang) + "\n"
                 + t("payment_unconfirmed", lang) + "\n\n"
-                + t("contact_cafe", lang) + "\n"
-                + "📞 09105750633 — Sohrabi\n\n"
+                + (t("contact_cafe", lang) + "\n📞 " + CONTACT_PHONE + "\n\n" if CONTACT_PHONE else "")
                 + t("payment_disclaimer", lang),
                 reply_markup=InlineKeyboardMarkup([
                     [InlineKeyboardButton(t("back_to_menu", lang), callback_data="menu:home")]
@@ -850,10 +873,10 @@ async def order_call_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
     query = update.callback_query
     await query.answer()
     await query.message.reply_text(
-        "🛒 ثبت سفارش کافه King\n\n"
-        "برای سفارش محصول انتخاب‌شده با کافه تماس بگیرید:\n"
-        "📞 09105750633 — سهرابی\n\n"
-        "هنگام تماس، نام محصول و اندازه انتخابی را اعلام کنید.\n"
+        f"🛒 ثبت سفارش {CAFE_NAME}\n\n"
+        + ("برای سفارش محصول انتخاب‌شده با کافه تماس بگیرید:\n"
+           f"📞 {CONTACT_PHONE}\n\n" if CONTACT_PHONE else "")
+        + "هنگام تماس، نام محصول و اندازه انتخابی را اعلام کنید.\n"
         "سفارش هنوز به‌صورت خودکار ثبت نشده است."
     )
 
@@ -1132,11 +1155,19 @@ async def broadcast_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for row in rows:
         uid = int(row["user_id"])
         try:
-            await context.bot.copy_message(
-                chat_id=uid,
-                from_chat_id=source_chat,
-                message_id=message_id,
-            )
+            try:
+                await context.bot.copy_message(
+                    chat_id=uid,
+                    from_chat_id=source_chat,
+                    message_id=message_id,
+                )
+            except RetryAfter as exc:
+                await asyncio.sleep(exc.retry_after + 0.1)
+                await context.bot.copy_message(
+                    chat_id=uid,
+                    from_chat_id=source_chat,
+                    message_id=message_id,
+                )
             sent += 1
             await asyncio.sleep(0.05)
         except TelegramError as exc:
@@ -1178,54 +1209,6 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
-# ===== منوی کافه King =====
-CAFE_NAME = "کافه 👑 King"
-
-CAFE_MENU = {
-    "food": {
-        "title": "🍔 غذا و ساندویچ",
-        "items": [
-            ("فلافل", 70),
-            ("هات‌داگ", 160),
-            ("همبرگر", 160),
-            ("برگر زغالی", 270),
-            ("سیب‌زمینی", 250),
-            ("سیب‌زمینی ویژه", 400),
-            ("ساندویچ سرد", 160),
-        ],
-    },
-    "pizza": {
-        "title": "🍕 پیتزا",
-        "items": [
-            ("گوشت و قارچ", 390, 700),
-            ("مرغ و قارچ", 340, 620),
-            ("پپرونی", 320, 490),
-            ("مخلوط", 290, 450),
-            ("فیله مرغ کبابی", 270, 600),
-            ("ژامبون تنوری", 250, 550),
-        ],
-    },
-    "hot": {
-        "title": "☕ قهوه و نوشیدنی گرم",
-        "items": [
-            ("قهوه تک", 100),
-            ("قهوه دوبل", 120),
-            ("چایی", 30),
-            ("هات چاکلت", 140),
-            ("لته", 140),
-            ("آمریکانو تک", 120),
-            ("آمریکانو دوبل", 140),
-        ],
-    },
-    "cold": {
-        "title": "🥤 نوشیدنی خنک",
-        "items": [
-            ("موهیتو", 140),
-            ("لیموناد", 140),
-        ],
-    },
-}
-# ===== پایان اطلاعات منو =====
 
 
 
@@ -1239,6 +1222,8 @@ async def combined_message_handler(update: Update, context: ContextTypes.DEFAULT
     await broadcast_capture(update, context)
 
 def main():
+    if ADMIN_ID is None:
+        raise SystemExit("خطا: ADMIN_ID را با شناسه عددی تلگرام مدیر در .env تنظیم کن.")
     if not BOT_TOKEN:
         raise SystemExit("خطا: مقدار BOT_TOKEN را در متغیرهای محیطی تنظیم کن.")
     init_db()
