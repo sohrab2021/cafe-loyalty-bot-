@@ -1,5 +1,5 @@
 {
-  "welcome": "👑 King Kafe\nMerhaba {name}! Hoş geldin 🌟\nAşağıdaki menüden ürünleri, puanları ve ödülleri incele.\nSadakat kulübüne katılmak ücretsizdir.",
+  "welcome": "{cafe_name}\nMerhaba {name}! Hoş geldin 🌟\nAşağıdaki menüden ürünleri, puanları ve ödülleri incele.\nSadakat kulübüne katılmak ücretsizdir.",
   "points_balance": "⭐ Güncel puanınız: {points}",
   "rewards_list": "🎁 Kulüp ödülleri",
   "history_empty": "Henüz puan işlemi yok.",
@@ -23,7 +23,7 @@
   "menu_language": "🌐 Dili değiştir",
   "menu_choose": "Bir kategori seç:",
   "myid_text": "Telegram sayısal kimliğiniz: {user_id}",
-  "invite_text": "📲 Arkadaşlarını King Kafe'ye davet et\n\nSadakat kulübüne katılmaları için bu bağlantıyı paylaş 👑\n{bot_link}\n\nKatılmak için bağlantıyı aç veya QR kodunu tara.",
+  "invite_text": "📲 Arkadaşlarını {cafe_name}'ye davet et\n\nSadakat kulübüne katılmaları için bu bağlantıyı paylaş {bot_link}\n\nKatılmak için bağlantıyı aç veya QR kodunu tara.",
   "cart_title": "🛒 Sepet",
   "cart_total": "Toplam: {amount}",
   "cart_empty": "Sepetiniz boş.",

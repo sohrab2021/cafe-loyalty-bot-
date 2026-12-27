@@ -1,5 +1,5 @@
 {
-  "welcome": "👑 King Cafe\nHello {name}! Welcome 🌟\nExplore products, points and rewards using the menu below.\nJoining the loyalty club is free.",
+  "welcome": "{cafe_name}\nHello {name}! Welcome 🌟\nExplore products, points and rewards using the menu below.\nJoining the loyalty club is free.",
   "points_balance": "⭐ Your current points: {points}",
   "rewards_list": "🎁 Club rewards",
   "history_empty": "No points transactions yet.",
@@ -23,7 +23,7 @@
   "menu_language": "🌐 Change language",
   "menu_choose": "Choose a category:",
   "myid_text": "Your Telegram numeric ID: {user_id}",
-  "invite_text": "📲 Invite friends to King Cafe\n\nShare this link so your friends can join the loyalty club 👑\n{bot_link}\n\nOpen the link or scan the QR code to join.",
+  "invite_text": "📲 Invite friends to {cafe_name}\n\nShare this link so your friends can join the loyalty club {bot_link}\n\nOpen the link or scan the QR code to join.",
   "cart_title": "🛒 Shopping cart",
   "cart_total": "Total: {amount}",
   "cart_empty": "Your cart is empty.",

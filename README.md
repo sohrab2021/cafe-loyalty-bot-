@@ -14,14 +14,11 @@ To give small, independent businesses everywhere a free and open tool for keepin
 
 ## Project status — please read before deploying
 
-This is a working bot used by its original cafe, shared as-is under the MIT license. It is **not yet a turnkey product for other cafes**:
-
-- The sample cafe's name, menu, prices (in thousand Toman), rewards, contact phone number, invite link and QR image are still **hardcoded** in `bot.py`, `cart_core.py` and `locales/*.json`. Follow [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md) and replace them with your own before inviting customers — otherwise your customers will see another cafe's details.
+This is a working bot, shared under the MIT license. Cafe identity is **configurable without editing code**: set `CAFE_NAME`, `CAFE_CONTACT_PHONE`, `CAFE_INVITE_LINK`, `CAFE_QR_PATH`, `CAFE_CURRENCY` and friends in `.env`, and put your menu and rewards in `cafe.config.json` (copy [cafe.config.example.json](cafe.config.example.json)) or in `CAFE_MENU_JSON` / `CAFE_REWARDS_JSON`. Defaults are neutral sample data ("My Cafe"), not any real cafe's details. See [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md).
 - Customer-facing welcome, navigation, points, rewards, history, help, cart and checkout messages are localized in 10 languages. Product names and the administrator/CRM screens are currently Persian.
 - Points are added manually by the administrator; there is no point-of-sale or payment integration. Orders are recorded as *awaiting payment* and payment is never confirmed by the bot.
 - It uses Telegram long polling (`run_polling`), so it needs a host that keeps a process running; it is not a Cloudflare Worker and cannot be deployed as one without a webhook adapter.
 
-Making the cafe identity, menu and currency configurable without editing code is the most valuable next contribution — see [Contributing](#contributing).
 
 ## Features
 
@@ -37,7 +34,7 @@ Making the cafe identity, menu and currency configurable without editing code is
 1. Install Docker Engine and the Compose plugin.
 2. Clone this repository and enter its directory.
 3. Copy `.env.example` to `.env`; set `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)) and your numeric `ADMIN_ID` (send `/myid` to the bot once it runs, or use a Telegram ID lookup bot).
-4. Customize the sample cafe data — see [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md).
+4. Set your cafe name/contact/currency in `.env` and copy `cafe.config.example.json` to `cafe.config.json` with your menu and rewards — see [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md).
 5. Run `bash install.sh`, then follow logs with `docker compose logs -f bot`.
 
 ```bash
@@ -64,6 +61,9 @@ bash install.sh
 | `ADMIN_ID` | Numeric Telegram ID of the administrator | required |
 | `DB_PATH` | SQLite database file | `data/loyalty.db` |
 | `DEFAULT_LANG` | Initial language for new customers (`fa`, `en`, `ar`, `ru`, `zh`, `es`, `fr`, `de`, `tr`, `hi`); unsupported values fall back to `fa` | `fa` |
+| `CAFE_NAME` / `CAFE_CONTACT_PHONE` / `CAFE_INVITE_LINK` / `CAFE_QR_PATH` | Cafe identity shown to customers; phone, invite link and QR are optional and hidden when empty | `My Cafe` / empty |
+| `CAFE_CURRENCY` / `CAFE_PRICE_MULTIPLIER` / `CAFE_ORDER_PREFIX` | Currency label, stored-amount multiplier (use `1000` for prices in thousands), order-number prefix | `USD` / `1` / `ORD` |
+| `CAFE_CONFIG_PATH` / `CAFE_MENU_JSON` / `CAFE_REWARDS_JSON` | Menu and rewards from a JSON file (default `cafe.config.json` if present) or inline JSON; environment wins | neutral sample menu |
 | `BOT_UID` / `BOT_GID` | Host user/group IDs the container runs as, so it can write the bind-mounted `./data`; `install.sh` sets these for you | `1000` / `1000` |
 
 Never commit `.env` or share your bot token. `.env` is already covered by `.gitignore` and `.dockerignore`.
@@ -115,7 +115,7 @@ Never commit `.env` or share your bot token. Keep port exposure minimal — the 
 
 ## Contributing
 
-Contributions from cafes and developers everywhere are welcome — translations, documentation, tests, and especially making the cafe name, menu, currency and contact details configurable. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md); open an issue to discuss larger changes before writing code.
+Contributions from cafes and developers everywhere are welcome — translations, documentation, tests, and especially translations of the admin screens and menu category names. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md); open an issue to discuss larger changes before writing code.
 
 ## License
 
