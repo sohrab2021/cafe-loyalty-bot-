@@ -1,0 +1,20 @@
+{
+  "cafe_name": "My Cafe",
+  "contact_phone": "+1 555 010 2030",
+  "invite_link": "https://t.me/your_bot_username",
+  "qr_path": "",
+  "currency": "USD",
+  "price_multiplier": 1,
+  "order_prefix": "ORD",
+  "menu": {
+    "food": {"title": "🍔 Food", "items": [["Sandwich", 8], ["Burger", 10], ["Fries", 5]]},
+    "pizza": {"title": "🍕 Pizza", "items": [["Margherita", 9, 14], ["Pepperoni", 11, 17]]},
+    "hot": {"title": "☕ Hot drinks", "items": [["Espresso", 3], ["Latte", 4], ["Tea", 2]]},
+    "cold": {"title": "🥤 Cold drinks", "items": [["Lemonade", 4], ["Iced tea", 3]]}
+  },
+  "rewards": {
+    "1": {"name": "Free cookie", "points": 100},
+    "2": {"name": "Free small fries", "points": 500},
+    "3": {"name": "Free drink of your choice", "points": 800}
+  }
+}
