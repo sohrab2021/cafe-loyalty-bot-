@@ -4,26 +4,41 @@
 
 🇬🇧 [English](README.md) | 🇮🇷 [فارسی](README.fa.md) | 🇸🇦 [العربية](README.ar.md) | 🇷🇺 [Русский](README.ru.md) | 🇨🇳 [中文](README.zh.md) | 🇪🇸 [Español](README.es.md) | 🇫🇷 [Français](README.fr.md) | 🇩🇪 [Deutsch](README.de.md) | 🇹🇷 [Türkçe](README.tr.md) | 🇮🇳 [हिन्दी](README.hi.md)
 
-> 🔵 **Self-hosted Telegram loyalty bot for cafes.**
->
-> A Python Telegram bot for cafe loyalty programs. You run it on infrastructure you control; the project does not host your bot or store your customer data.
+**A free, self-hosted Telegram loyalty bot for small cafes — anywhere in the world.**
 
-> Translation status: welcome, main navigation, points, reward headings, history, help, customer cart and checkout messages are localized in all 10 supported languages. Product catalog labels and administrator/CRM screens remain Persian.
+Small cafes often cannot justify a paid loyalty platform, yet paper stamp cards get lost and give the owner no way to recognize regulars. This bot gives a cafe a simple points-and-rewards club inside Telegram, the app many customers already have: customers join with `/start`, see their points and rewards, browse a menu, fill a cart and place an order; the owner adds points, approves redemptions, keeps customer notes and sends announcements. You run it on infrastructure you control, so your customer data stays with you — there is no hosted service and no per-customer fee.
 
-## 🔵 Features
-- ✅ SQLite persistence for members, points, redemptions, customer notes, carts and orders
+## Mission
+
+To give small, independent businesses everywhere a free and open tool for keeping their regulars, without handing their customer relationships to a platform. It is a modest tool, built and shared in the hope that useful, open software helps people build livelihoods in a freer, more peaceful world.
+
+## Project status — please read before deploying
+
+This is a working bot used by its original cafe, shared as-is under the MIT license. It is **not yet a turnkey product for other cafes**:
+
+- The sample cafe's name, menu, prices (in thousand Toman), rewards, contact phone number, invite link and QR image are still **hardcoded** in `bot.py`, `cart_core.py` and `locales/*.json`. Follow [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md) and replace them with your own before inviting customers — otherwise your customers will see another cafe's details.
+- Customer-facing welcome, navigation, points, rewards, history, help, cart and checkout messages are localized in 10 languages. Product names and the administrator/CRM screens are currently Persian.
+- Points are added manually by the administrator; there is no point-of-sale or payment integration. Orders are recorded as *awaiting payment* and payment is never confirmed by the bot.
+- It uses Telegram long polling (`run_polling`), so it needs a host that keeps a process running; it is not a Cloudflare Worker and cannot be deployed as one without a webhook adapter.
+
+Making the cafe identity, menu and currency configurable without editing code is the most valuable next contribution — see [Contributing](#contributing).
+
+## Features
+
+- ✅ SQLite persistence for members, points, redemptions, customer notes, carts and orders — no database server to run
 - ✅ Docker Compose deployment with a non-root container user
 - ✅ Android Termux installer for testing and personal use
-- ✅ Customer menu, shopping cart and order capture
-- ✅ Admin tools for points, rewards, CRM and controlled broadcasts
+- ✅ Customer menu, shopping cart and order capture, with admin notification on checkout
+- ✅ Admin tools for points, rewards, CRM (search, notes, top/inactive customers, CSV export) and confirmed broadcasts
 - ✅ Customer-facing language selection: Persian, English, Arabic, Russian, Chinese, Spanish, French, German, Turkish and Hindi
 
-## 🟢 Quick Start (Docker)
+## Quick Start (Docker)
+
 1. Install Docker Engine and the Compose plugin.
 2. Clone this repository and enter its directory.
-3. Copy `.env.example` to `.env`; set `BOT_TOKEN` and numeric `ADMIN_ID`.
-4. Run `bash install.sh`.
-5. Follow logs with `docker compose logs -f bot`.
+3. Copy `.env.example` to `.env`; set `BOT_TOKEN` (from [@BotFather](https://t.me/BotFather)) and your numeric `ADMIN_ID` (send `/myid` to the bot once it runs, or use a Telegram ID lookup bot).
+4. Customize the sample cafe data — see [docs/CUSTOMIZATION.md](docs/CUSTOMIZATION.md).
+5. Run `bash install.sh`, then follow logs with `docker compose logs -f bot`.
 
 ```bash
 git clone https://github.com/sohrab2021/cafe-loyalty-bot-.git
@@ -34,26 +49,32 @@ nano .env
 bash install.sh
 ```
 
-## 🟡 Requirements
-- Python 3.10+ (Docker image uses Python 3.12)
-- Docker Engine + Compose plugin (recommended)
-- Telegram bot token from @BotFather
-- Numeric Telegram administrator ID
+## Requirements
 
-## ⚙️ Environment
-`BOT_TOKEN` is obtained from @BotFather. `ADMIN_ID` is the administrator's numeric Telegram ID. `DB_PATH` defaults to `data/loyalty.db`. `DEFAULT_LANG` defaults to `fa`.
+- Python 3.10+ (the Docker image uses Python 3.12)
+- Docker Engine + Compose plugin (recommended), or Termux on Android for testing
+- A Telegram bot token from @BotFather
+- The numeric Telegram ID of the administrator
+
+## Environment
 
 | Variable | Purpose | Default |
 |---|---|---|
-| `BOT_TOKEN` | Telegram bot token | required |
-| `ADMIN_ID` | Numeric admin user ID | required |
+| `BOT_TOKEN` | Telegram bot token from @BotFather | required |
+| `ADMIN_ID` | Numeric Telegram ID of the administrator | required |
 | `DB_PATH` | SQLite database file | `data/loyalty.db` |
-| `DEFAULT_LANG` | Initial language | `fa` |
+| `DEFAULT_LANG` | Initial language for new customers (`fa`, `en`, `ar`, `ru`, `zh`, `es`, `fr`, `de`, `tr`, `hi`); unsupported values fall back to `fa` | `fa` |
+| `BOT_UID` / `BOT_GID` | Host user/group IDs the container runs as, so it can write the bind-mounted `./data`; `install.sh` sets these for you | `1000` / `1000` |
 
-## 🟣 Bot Commands
-Customer: `/start`, `/points`, `/rewards`, `/history`, `/myid`, `/help`, `/language`. Admin: `/crm`, `/addpoints`, `/members`, `/pending`, `/approve`, `/reject`, `/broadcast`, `/confirmbroadcast`, `/cancelbroadcast`.
+Never commit `.env` or share your bot token. `.env` is already covered by `.gitignore` and `.dockerignore`.
 
-## 🟢 Deployment options
+## Bot commands
+
+Customer: `/start`, `/points`, `/rewards`, `/history`, `/myid`, `/help`, `/language`.
+Admin: `/crm`, `/addpoints`, `/members`, `/pending`, `/approve`, `/reject`, `/broadcast`, `/confirmbroadcast`, `/cancelbroadcast`, `/cancel` (cancels an in-progress CRM action).
+
+## Deployment options
+
 | Method | Difficulty | Cost | Availability | Best for |
 |---|---:|---|---|---|
 | Docker on VPS | ⭐⭐ | Paid host | Depends on provider | Production |
@@ -61,9 +82,10 @@ Customer: `/start`, `/points`, `/rewards`, `/history`, `/myid`, `/help`, `/langu
 | Raspberry Pi / home server | ⭐⭐ | Hardware + electricity | Depends on home internet/power | Home hosting |
 | Cloud free tiers | ⭐⭐⭐ | May have free quota | Sleep/process limits may apply | Experiments |
 
-Difficulty / cost / uptime depend on your host and network. No free-tier provider is guaranteed to keep a polling process online 24/7.
+Difficulty, cost and uptime depend on your host and network. No free-tier provider is guaranteed to keep a polling process online 24/7.
 
 ### Termux (Android)
+
 Install Termux from its official source, clone this repository, then run `bash install-termux.sh`. Edit `.env` before the second run. Android battery management may stop the process; use this for testing, not guaranteed 24/7 service.
 
 ```bash
@@ -73,26 +95,28 @@ bash install-termux.sh
 # Edit .env, then run bash install-termux.sh again
 ```
 
-### VPS / Raspberry Pi / Home Server
+### VPS / Raspberry Pi / home server
+
 Use the same Docker steps. Keep `./data` on persistent storage and configure host-level updates, firewall rules and backups.
 
-### Cloudflare Workers and free cloud tiers
-The current application uses python-telegram-bot long polling (`run_polling`). It is not a Cloudflare Worker entrypoint and cannot be deployed directly as a Worker. A webhook-specific adapter is required. Other free tiers may sleep, limit background processes or change their terms; verify support for persistent polling before choosing one.
+## Why self-hosted?
 
-## 🔵 Why Self-Hosted?
 Your data remains on your host; you choose the provider, backup policy and retention. There is no hosted SaaS dependency. You can move the `data` directory to another machine, but stop the bot before copying the database.
 
-## 🗄️ Database compatibility
+## Database compatibility
 
 For an existing installation whose database is still named `cafe_club.sqlite3`, stop the bot and run `bash scripts/import-existing-db.sh ./cafe_club.sqlite3` before starting Docker. The script refuses to overwrite an existing destination and uses SQLite's backup API. Keep `DB_PATH=data/loyalty.db` in `.env`. For a native/Termux installation, you may instead keep the old file and set `DB_PATH` to its path.
 
 The existing schema is retained: `members`, `transactions`, `redemptions`, `customer_notes`, `cart_items`, `orders`, `order_items`, plus `user_settings` for language preferences. Existing SQLite databases are not dropped or recreated. If upgrading an older install, set `DB_PATH` to its existing database file.
 
-## 🔴 Security and backups
-Never commit `.env` or share your bot token. Keep port exposure minimal. The container runs as a non-root user. Back up the SQLite file regularly with `bash scripts/backup.sh`; for a daily backup, schedule it with cron. Protect backup files because they contain customer data.
+## Security and backups
 
-## 🟠 Contributing
-Contributions are welcome; see CONTRIBUTING.md.
+Never commit `.env` or share your bot token. Keep port exposure minimal — the bot needs no inbound ports for polling. The container runs as a non-root user. Back up the SQLite file regularly with `bash scripts/backup.sh`; for a daily backup, schedule it with cron. Protect backup files because they contain customer data. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities.
 
-## 📜 License
-MIT — see LICENSE.
+## Contributing
+
+Contributions from cafes and developers everywhere are welcome — translations, documentation, tests, and especially making the cafe name, menu, currency and contact details configurable. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md); open an issue to discuss larger changes before writing code.
+
+## License
+
+MIT — see [LICENSE](LICENSE). You may use, modify and share this software, including commercially, under the license terms.
