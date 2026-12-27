@@ -22,9 +22,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest ruff
       - name: Compile Python
-        run: python -m compileall -q bot.py cart_core.py i18n.py tests
+        run: python -m compileall -q bot.py cart_core.py cafe_config.py i18n.py tests
       - name: Lint critical Python errors
-        run: ruff check bot.py cart_core.py i18n.py tests --select E9,F63,F7,F82
+        run: ruff check bot.py cart_core.py cafe_config.py i18n.py tests --select E9,F63,F7,F82
       - name: Run tests
         run: pytest -q
       - name: Validate shell scripts
